@@ -1,0 +1,38 @@
+version: '2.1'
+services:
+  webapp:
+    entrypoint: /bin/bash -c "chmod +x /webodm/*.sh && /bin/bash -c \"/webodm/wait-for-postgres.sh db /webodm/wait-for-it.sh -t 0 broker:6379 -- /webodm/start.sh --setup-devenv --hot-reload\""
+    ports:
+      - "35729:35729"  # LiveReload port
+      - "3000:3000"    # Webpack dev server port
+    volumes:
+      - .:/webodm
+      - /webodm/venv
+      - /webodm/node_modules
+    environment:
+      - WO_DEV_HOT_RELOAD=YES
+      - WO_DEV_WATCH_PLUGINS=YES
+      - PYTHONUNBUFFERED=1
+      - DJANGO_SETTINGS_MODULE=webodm.settings
+    stdin_open: true
+    tty: true
+  worker:
+    volumes:
+      - .:/webodm
+      - /webodm/venv
+    environment:
+      - PYTHONUNBUFFERED=1
+  webpack-dev:
+    image: opendronemap/webodm_webapp
+    container_name: webpack-dev
+    working_dir: /webodm
+    command: /bin/bash -c "npm run dev-watch"
+    volumes:
+      - .:/webodm
+      - /webodm/node_modules
+    ports:
+      - "3001:3001"  # Webpack dev server
+    environment:
+      - NODE_ENV=development
+    depends_on:
+      - webapp

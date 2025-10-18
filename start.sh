@@ -36,7 +36,7 @@ if [ $? -ne 0 ]; then
     exit
 fi
 
-if [ "$1" = "--setup-devenv" ] || [ "$2" = "--setup-devenv" ]; then
+if [ "$1" = "--setup-devenv" ] || [ "$2" = "--setup-devenv" ] || [ "$1" = "--hot-reload" ] || [ "$2" = "--hot-reload" ]; then
     echo Setup git modules...
     
     git submodule update --init
@@ -55,8 +55,13 @@ if [ "$1" = "--setup-devenv" ] || [ "$2" = "--setup-devenv" ]; then
     echo Build translations...
     python manage.py translate build --safe
 
-    echo Setup webpack watch...
-    webpack --watch &
+    if [ "$WO_DEV_HOT_RELOAD" = "YES" ] || [ "$1" = "--hot-reload" ] || [ "$2" = "--hot-reload" ]; then
+        echo Setup webpack hot reload...
+        npm run dev-watch &
+    else
+        echo Setup webpack watch...
+        webpack --watch &
+    fi
 fi
 
 echo Running migrations
@@ -116,9 +121,16 @@ congrats(){
     echo -e "\033[39m") &
 }
 
-if [ "$1" = "--setup-devenv" ] || [ "$2" = "--setup-devenv" ] || [ "$1" = "--no-gunicorn" ]; then
+if [ "$1" = "--setup-devenv" ] || [ "$2" = "--setup-devenv" ] || [ "$1" = "--no-gunicorn" ] || [ "$1" = "--hot-reload" ] || [ "$2" = "--hot-reload" ]; then
     congrats
-    python manage.py runserver 0.0.0.0:8000
+    
+    # Use Django development server with auto-reload for better development experience
+    if [ "$WO_DEV_HOT_RELOAD" = "YES" ] || [ "$1" = "--hot-reload" ] || [ "$2" = "--hot-reload" ]; then
+        echo "Starting Django development server with hot reload..."
+        python manage.py runserver 0.0.0.0:8000 --settings=webodm.settings
+    else
+        python manage.py runserver 0.0.0.0:8000
+    fi
 else
     if [ -e /webodm ] && [ ! -e /webodm/build/static ]; then
        echo -e "\033[91mWARN:\033[39m /webodm/build/static does not exist, CSS, JS and other files might not be available."

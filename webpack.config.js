@@ -27,7 +27,11 @@ module.exports = {
   },
 
   plugins: [
-    new LiveReloadPlugin({ appendScriptTag: true }),
+    new LiveReloadPlugin({ 
+      appendScriptTag: true,
+      port: 35729,
+      hostname: 'localhost'
+    }),
     new BundleTracker({
       filename: 'webpack-stats.json',
       path: path.join(__dirname, './'),
@@ -109,5 +113,19 @@ module.exports = {
     ignored: ['node_modules', './**/*.py'],
     aggregateTimeout: 300,
     poll: 1000
+  },
+
+  devServer: {
+    host: '0.0.0.0',
+    port: 3001,
+    hot: true,
+    liveReload: true,
+    watchFiles: ['app/static/**/*'],
+    static: {
+      directory: path.join(__dirname, 'app/static'),
+    },
+    headers: {
+      'Access-Control-Allow-Origin': '*',
+    },
   }
 }

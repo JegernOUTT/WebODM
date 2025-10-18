@@ -19,6 +19,7 @@ if [[ $platform = "Windows" ]]; then
 fi
 
 dev_mode=false
+hot_reload_mode=false
 gpu=false
 
 # define realpath replacement function
@@ -101,6 +102,14 @@ case $key in
     export WO_DEBUG=YES
     export WO_DEV=YES
     dev_mode=true
+    shift # past argument
+    ;;
+    --hot-reload)
+    export WO_DEBUG=YES
+    export WO_DEV=YES
+    export WO_DEV_HOT_RELOAD=YES
+    dev_mode=true
+    hot_reload_mode=true
     shift # past argument
     ;;
     --gpu)
@@ -190,6 +199,7 @@ usage(){
   echo "	--ssl-insecure-port-redirect	<port>	Insecure port number to redirect from when SSL is enabled (default: $DEFAULT_SSL_INSECURE_PORT_REDIRECT)"
   echo "	--debug	Enable debug for development environments (default: disabled)"
   echo "	--dev	Enable development mode. In development mode you can make modifications to WebODM source files and changes will be reflected live. (default: disabled)"
+  echo "	--hot-reload	Enable hot reload development mode with automatic server restart and frontend hot reloading. (default: disabled)"
   echo "	--dev-watch-plugins	Automatically build plugins while in dev mode. (default: disabled)"
   echo "	--broker	Set the URL used to connect to the celery broker (default: $DEFAULT_BROKER)"
   echo "	--detached	Run WebODM in detached mode. This means WebODM will run in the background, without blocking the terminal (default: disabled)"
@@ -363,7 +373,10 @@ get_secret(){
 start(){
 	get_secret
 
-	if [[ $dev_mode = true ]]; then
+	if [[ $hot_reload_mode = true ]]; then
+		echo "Starting WebODM in hot reload development mode..."
+		down
+	elif [[ $dev_mode = true ]]; then
 		echo "Starting WebODM in development mode..."
 		down
 	else
@@ -406,7 +419,9 @@ start(){
         command+=" -f docker-compose.nodemicmac.yml"
     fi
 
-    if [[ $dev_mode = true ]]; then
+    if [[ $hot_reload_mode = true ]]; then
+        command+=" -f docker-compose.dev.yml -f docker-compose.dev-hot.yml"
+    elif [[ $dev_mode = true ]]; then
         command+=" -f docker-compose.dev.yml"
     fi
 
