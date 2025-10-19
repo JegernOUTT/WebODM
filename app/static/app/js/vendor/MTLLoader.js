@@ -459,13 +459,7 @@ THREE.MTLLoader.MaterialCreator.prototype = {
 
 		}
 
-		// const loader = new THREE.CubeTextureLoader();
-		// loader.setPath( "/static/app/js/vendor/potree/envmaps/" );
-
-		// textureCube = loader.load( [ 'px.jpg', 'nx.jpg', 'py.jpg', 'ny.jpg', 'pz.jpg', 'nz.jpg' ] );
-		// textureCube.encoding = THREE.sRGBEncoding;
-
-		// params.envMap = textureCube;
+		// Environment maps can be added if needed
 
 		this.materials[ materialName ] = new THREE.MeshStandardMaterial( params );
 		return this.materials[ materialName ];

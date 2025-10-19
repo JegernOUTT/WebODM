@@ -628,6 +628,7 @@ elif [[ $1 = "restart" ]]; then
 	echo "Restarting WebODM..."
 	down
 	start
+
 elif [[ $1 = "down" ]]; then
 	environment_check
 	echo "Tearing down WebODM..."

@@ -1054,9 +1054,6 @@ class Task(models.Model):
         
         self.check_ept()
         
-        # Fix Z-axis orientation in 3D tiles
-        self.fix_3d_tiles_orientation()
-
         # Flushes the changes to the *_extent fields
         # and immediately reads them back into Python
         # This is required because GEOS screws up the X/Y conversion
@@ -1091,97 +1088,6 @@ class Task(models.Model):
         from app.plugins import signals as plugin_signals
         plugin_signals.task_completed.send_robust(sender=self.__class__, task_id=self.id)
 
-    def fix_3d_tiles_orientation(self):
-        """
-        Fix the Z-axis orientation in 3D tiles by applying a -90 degree rotation around X axis
-        and translating the model up to keep it on the ground plane.
-        """
-        import json
-        import numpy as np
-        
-        def apply_orientation_fix(tileset_path, tile_type):
-            """Apply orientation fix to a tileset"""
-            if not os.path.isfile(tileset_path):
-                return
-                
-            try:
-                with open(tileset_path, 'r') as f:
-                    tileset = json.load(f)
-                
-                # Get the bounding volume to determine model height
-                height_offset = 0
-                if 'root' in tileset and 'boundingVolume' in tileset['root']:
-                    bv = tileset['root']['boundingVolume']
-                    
-                    # Handle different bounding volume types
-                    if 'box' in bv:
-                        # Box format: [center_x, center_y, center_z, x_axis_x, x_axis_y, x_axis_z, y_axis_x, y_axis_y, y_axis_z, z_axis_x, z_axis_y, z_axis_z]
-                        # The last 3 values represent the Z axis half-length
-                        box = bv['box']
-                        if len(box) >= 12:
-                            # Z axis half-length (height/2 of the original vertical model)
-                            z_half = np.sqrt(box[9]**2 + box[10]**2 + box[11]**2)
-                            height_offset = z_half
-                    elif 'region' in bv:
-                        # Region format: [west, south, east, north, min_height, max_height]
-                        region = bv['region']
-                        if len(region) >= 6:
-                            height_offset = (region[5] - region[4]) / 2.0
-                
-                # Create the transformation matrix
-                # First rotate -90 degrees around X axis
-                rotation_x = -90  # degrees
-                rad = np.radians(rotation_x)
-                cos_theta = np.cos(rad)
-                sin_theta = np.sin(rad)
-                
-                # Rotation matrix for X-axis rotation
-                rotation_matrix = np.array([
-                    [1, 0, 0, 0],
-                    [0, cos_theta, -sin_theta, 0],
-                    [0, sin_theta, cos_theta, 0],
-                    [0, 0, 0, 1]
-                ])
-                
-                # Translation matrix to lift the model up by half its height
-                # After rotation, the original Z dimension becomes -Y, so we need to translate in +Z
-                translation_matrix = np.array([
-                    [1, 0, 0, 0],
-                    [0, 1, 0, 0],
-                    [0, 0, 1, height_offset],
-                    [0, 0, 0, 1]
-                ])
-                
-                # Combine: first rotate, then translate
-                combined_transform = np.dot(translation_matrix, rotation_matrix)
-                
-                # Apply transform to root tile
-                if 'root' in tileset:
-                    if 'transform' in tileset['root']:
-                        # Multiply with existing transform
-                        existing_transform = np.array(tileset['root']['transform']).reshape(4, 4)
-                        new_transform = np.dot(combined_transform, existing_transform)
-                        tileset['root']['transform'] = new_transform.flatten().tolist()
-                    else:
-                        # Add new transform
-                        tileset['root']['transform'] = combined_transform.flatten().tolist()
-                
-                # Save the corrected tileset
-                with open(tileset_path, 'w') as f:
-                    json.dump(tileset, f, indent=2)
-                
-                logger.info(f"Fixed Z-axis orientation for 3D {tile_type} tiles (height offset: {height_offset:.2f}m)")
-                
-            except Exception as e:
-                logger.warning(f"Could not fix 3D {tile_type} tiles orientation: {str(e)}")
-        
-        # Fix both model and pointcloud tilesets
-        model_tileset_path = self.assets_path('3d_tiles', 'model', 'tileset.json')
-        apply_orientation_fix(model_tileset_path, 'model')
-        
-        pointcloud_tileset_path = self.assets_path('3d_tiles', 'pointcloud', 'tileset.json')
-        apply_orientation_fix(pointcloud_tileset_path, 'pointcloud')
-    
     def check_ept(self, threads=1):
         # Make sure that the entwine_pointcloud/ept.json file exists
         # and generate it otherwise

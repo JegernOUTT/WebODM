@@ -10,6 +10,77 @@
     top: 0;
     left: 0;
   }
+}
+
+// Mars3D Viewer Container Styles - Account for WebODM Layout
+.mars3d-viewer-container {
+  position: fixed !important;
+  top: 51px !important; // Account for navbar height
+  left: 250px !important; // Account for sidebar width
+  right: 0 !important;
+  bottom: 0 !important;
+  width: calc(100vw - 250px) !important;
+  height: calc(100vh - 51px) !important;
+  overflow: hidden !important;
+  background: #000 !important;
+  z-index: 1 !important;
+  
+  // Mobile responsive - full screen on small devices
+  @media (max-width: 767px) {
+    top: 51px !important;
+    left: 0 !important;
+    width: 100vw !important;
+    height: calc(100vh - 51px) !important;
+  }
+  
+  #mars3d-container {
+    position: absolute !important;
+    top: 0 !important;
+    left: 0 !important;
+    width: 100% !important;
+    height: 100% !important;
+    display: block !important;
+  }
+  
+  // Ensure Mars3D canvas takes full size
+  .mars3d-container,
+  .cesium-widget,
+  .cesium-widget canvas {
+    width: 100% !important;
+    height: 100% !important;
+    position: absolute !important;
+    top: 0 !important;
+    left: 0 !important;
+  }
+  
+  // Hide Cesium credits
+  .cesium-widget-credits {
+    display: none !important;
+  }
+  
+  // Style the Mars3D controls
+  .mars3d-compass {
+    top: 10px !important;
+    left: 10px !important;
+    z-index: 100 !important;
+  }
+  
+  .mars3d-distanceLegend {
+    bottom: 30px !important;
+    left: 10px !important;
+    z-index: 100 !important;
+  }
+  
+  .mars3d-locationbar {
+    bottom: 0 !important;
+    left: 0 !important;
+    right: 0 !important;
+    background: rgba(42, 42, 42, 0.9) !important;
+    color: #fff !important;
+    padding: 5px 10px !important;
+    font-size: 12px !important;
+    z-index: 100 !important;
+  }
   
   .cesium-loading {
     position: absolute;

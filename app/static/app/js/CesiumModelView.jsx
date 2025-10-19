@@ -1,21 +1,15 @@
 import React from "react";
 import PropTypes from 'prop-types';
+import CesiumModelViewMars3D from './CesiumModelViewMars3D';
 
-const ION_ACCESS_TOKEN =
-    "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJqdGkiOiJiOWJlMGVkOC0yZGZiLTQ2N2ItODllYi0xMDk5Nzc3ZGRjZWEiLCJpZCI6MzUxNzYyLCJpYXQiOjE3NjA3OTIzOTV9.GV_YsC9AFpWRv6RmDUa_nDOAlaH7-adQzRyFgveDaVE";
+// Use Mars3D implementation by default
+export default CesiumModelViewMars3D;
 
-export default class CesiumModelView extends React.Component {
+// Keep the old implementation as a backup if needed
+export class CesiumModelViewLegacy extends React.Component {
     static propTypes = {
         projectId: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
-        taskId: PropTypes.string,
-        modelIonAssetId: PropTypes.number,
-        autoload: PropTypes.shape({
-            model: PropTypes.bool
-        })
-    };
-
-    static defaultProps = {
-        autoload: {model: true}
+        taskId: PropTypes.string
     };
 
     constructor(props) {
@@ -30,7 +24,7 @@ export default class CesiumModelView extends React.Component {
             translationX: 0,
             translationY: 0,
             translationZ: 0,
-            rotationX: 0,  // No initial correction needed - handled on backend
+            rotationX: 0,
             rotationY: 0,
             rotationZ: 0,
             showTuning: false
@@ -119,7 +113,6 @@ export default class CesiumModelView extends React.Component {
 
         Cesium.Ion.defaultAccessToken = ION_ACCESS_TOKEN;
 
-        // Minimal viewer
         this.viewerRef = new Cesium.Viewer(container, {
             animation: false,
             timeline: false,
@@ -139,8 +132,6 @@ export default class CesiumModelView extends React.Component {
         });
 
         this.viewerRef.scene.skyAtmosphere.show = true;
-
-        // Load model after a short delay to ensure viewer is ready
         setTimeout(() => this.loadModel(), 100);
     }
 
@@ -153,24 +144,27 @@ export default class CesiumModelView extends React.Component {
 
         try {
             const url = `/api/projects/${projectId}/tasks/${taskId}/3d_tiles/model/tileset.json`;
-            let tileset;
-            if (Cesium.Cesium3DTileset.fromUrl) {
-                // New API (Cesium 1.87+)
-                tileset = await Cesium.Cesium3DTileset.fromUrl(url);
-            } else {
-                // Old API
-                tileset = new Cesium.Cesium3DTileset({url: url});
-            }
+            const tileset = Cesium.Cesium3DTileset.fromUrl 
+                ? await Cesium.Cesium3DTileset.fromUrl(url)
+                : new Cesium.Cesium3DTileset({url});
+            
             viewer.scene.primitives.add(tileset);
+            
             if (tileset.readyPromise) {
                 await tileset.readyPromise;
             }
+            
             tileset.maximumScreenSpaceError = 2;
             this.modelRef = tileset;
-            if (this.state.translationX !== 0 || this.state.translationY !== 0 || this.state.translationZ !== 0 ||
-                this.state.rotationX !== 0 || this.state.rotationY !== 0 || this.state.rotationZ !== 0) {
+            
+            // Apply coordinate correction if any transformations are set
+            const {translationX, translationY, translationZ, rotationX, rotationY, rotationZ} = this.state;
+            const hasTransforms = translationX !== 0 || translationY !== 0 || translationZ !== 0 ||
+                                rotationX !== 0 || rotationY !== 0 || rotationZ !== 0;
+            if (hasTransforms) {
                 this.applyCoordinateCorrection(tileset);
             }
+            
             await viewer.zoomTo(tileset);
         } catch (e) {
             console.warn("3D tiles not available for this task");
@@ -188,7 +182,7 @@ export default class CesiumModelView extends React.Component {
 
     applyCoordinateCorrection = (tileset) => {
         const {Cesium} = window;
-        const {correctOrientation, translationX, translationY, translationZ, rotationX, rotationY, rotationZ} = this.state;
+        const {translationX, translationY, translationZ, rotationX, rotationY, rotationZ} = this.state;
 
         if (!tileset || !Cesium) return;
 
@@ -217,8 +211,8 @@ export default class CesiumModelView extends React.Component {
                 // Always start fresh from the original matrix
                 let finalMatrix = tileset._originalModelMatrix.clone();
 
-                // Apply rotations if enabled
-                if (correctOrientation) {
+                // Apply rotations if any rotation values are set
+                if (rotationX !== 0 || rotationY !== 0 || rotationZ !== 0) {
                     // Apply all three rotations: X (pitch), Y (roll), Z (yaw)
                     const rotX = Cesium.Matrix3.fromRotationX(Cesium.Math.toRadians(rotationX));
                     const rotY = Cesium.Matrix3.fromRotationY(Cesium.Math.toRadians(rotationY));

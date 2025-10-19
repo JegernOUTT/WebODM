@@ -277,9 +277,7 @@ pre.prettyprint:focus,
 }
 
 /* ModelView.jsx specific */
-.model-view #potree_sidebar_container .dropdown-menu > li > a{
-	color: {{ theme_primary }};
-}
+/* Mars3D viewer styles handled in component */
 
 /* MapView.jsx specific */
 .leaflet-bar a, .leaflet-control > a{

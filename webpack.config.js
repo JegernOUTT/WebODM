@@ -17,7 +17,6 @@ module.exports = {
     Console: ['./app/static/app/js/Console.jsx'],
     Dashboard: ['./app/static/app/js/Dashboard.jsx'],
     MapView: ['./app/static/app/js/MapView.jsx'],
-    ModelView: ['./app/static/app/js/ModelView.jsx'],
     CesiumModelView: ['./app/static/app/js/CesiumModelView.jsx'],
     ModelViewWrapper: ['./app/static/app/js/ModelViewWrapper.jsx']
   },
@@ -67,6 +66,11 @@ module.exports = {
             }
           }
         ],
+      },
+      {
+        // Handle Cesium Workers and other assets
+        test: /\.(czml|geojson|kml|kmz|json|topojson)$/,
+        type: 'asset/resource'
       },
       {
         test: /\.s?css$/,

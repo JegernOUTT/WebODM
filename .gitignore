@@ -106,4 +106,4 @@ dpkg/build
 dpkg/deb
 .secret_key
 task_example/
-/home/svakhreev/projects/WebODM/app/static/app
+mars3d_api/

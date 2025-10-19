@@ -1,0 +1,431 @@
+// Mars3D Viewer Container - Account for WebODM Layout
+.mars3d-viewer-container {
+    position: fixed !important;
+    top: 51px !important; // Account for navbar
+    left: 250px !important; // Account for sidebar
+    right: 0 !important;
+    bottom: 0 !important;
+    width: calc(100vw - 250px) !important;
+    height: calc(100vh - 51px) !important;
+    overflow: hidden !important;
+    background: #000 !important;
+    z-index: 1 !important;
+    
+    // Mobile responsive
+    @media (max-width: 767px) {
+        top: 51px !important;
+        left: 0 !important;
+        width: 100vw !important;
+        height: calc(100vh - 51px) !important;
+    }
+    
+    .mars3d-map {
+        width: 100% !important;
+        height: 100% !important;
+        position: absolute !important;
+        top: 0 !important;
+        left: 0 !important;
+    }
+    
+    // Ensure all Mars3D and Cesium elements take full size
+    #mars3d-container,
+    .mars3d-container,
+    .cesium-widget,
+    .cesium-viewer {
+        width: 100% !important;
+        height: 100% !important;
+        position: absolute !important;
+        top: 0 !important;
+        left: 0 !important;
+        margin: 0 !important;
+        padding: 0 !important;
+    }
+    
+    // Canvas sizing
+    canvas {
+        width: 100% !important;
+        height: 100% !important;
+        display: block !important;
+    }
+    
+    // Hide unwanted UI elements
+    .cesium-widget-credits,
+    .cesium-viewer-toolbar,
+    .cesium-viewer-animationContainer,
+    .cesium-viewer-timelineContainer,
+    .cesium-viewer-bottom,
+    .cesium-viewer-cesiumInspectorContainer,
+    .cesium-viewer-geocoderContainer {
+        display: none !important;
+    }
+    
+    // Ensure proper rendering
+    .cesium-widget-errorPanel {
+        display: none !important;
+    }
+    
+    // Fix any potential overflow issues
+    * {
+        box-sizing: border-box;
+    }
+}
+
+.measurement-tools-panel {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    background: rgba(42, 42, 42, 0.95);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    border-radius: 8px;
+    padding: 15px;
+    min-width: 320px;
+    max-width: 400px;
+    max-height: calc(100vh - 100px);
+    overflow-y: auto;
+    box-shadow: 0 4px 6px rgba(0, 0, 0, 0.3);
+    z-index: 1000;
+    color: #fff;
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    
+    .tools-header {
+        margin-bottom: 15px;
+        padding-bottom: 10px;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.2);
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        
+        h4 {
+            margin: 0;
+            font-size: 18px;
+            font-weight: 500;
+            color: #fff;
+        }
+        
+        .measuring-indicator {
+            font-size: 12px;
+            color: #ffc107;
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            
+            i {
+                font-size: 14px;
+            }
+        }
+    }
+    
+    .tools-grid {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 8px;
+        margin-bottom: 15px;
+        
+        .tool-button {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 10px 5px;
+            background: rgba(255, 255, 255, 0.1);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            border-radius: 4px;
+            color: #fff;
+            cursor: pointer;
+            transition: all 0.2s;
+            font-size: 11px;
+            text-align: center;
+            min-height: 60px;
+            
+            i {
+                font-size: 18px;
+                margin-bottom: 5px;
+                color: #4fc3f7;
+            }
+            
+            span {
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                width: 100%;
+            }
+            
+            &:hover:not(.disabled) {
+                background: rgba(79, 195, 247, 0.2);
+                border-color: #4fc3f7;
+                transform: translateY(-2px);
+                box-shadow: 0 2px 4px rgba(0, 0, 0, 0.3);
+            }
+            
+            &.active {
+                background: rgba(79, 195, 247, 0.3);
+                border-color: #4fc3f7;
+                box-shadow: 0 0 10px rgba(79, 195, 247, 0.5);
+                
+                i {
+                    color: #fff;
+                }
+            }
+            
+            &.disabled {
+                opacity: 0.5;
+                cursor: not-allowed;
+                
+                &:hover {
+                    transform: none;
+                    background: rgba(255, 255, 255, 0.1);
+                    border-color: rgba(255, 255, 255, 0.2);
+                }
+            }
+        }
+    }
+    
+    .measurements-list {
+        margin-top: 15px;
+        border-top: 1px solid rgba(255, 255, 255, 0.2);
+        padding-top: 15px;
+        
+        .list-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 10px;
+            
+            h5 {
+                margin: 0;
+                font-size: 14px;
+                font-weight: 500;
+                color: #fff;
+            }
+            
+            .list-actions {
+                display: flex;
+                gap: 5px;
+                
+                .btn {
+                    padding: 2px 8px;
+                    font-size: 12px;
+                    border-radius: 3px;
+                    border: none;
+                    cursor: pointer;
+                    transition: all 0.2s;
+                    
+                    &.btn-primary {
+                        background: #4fc3f7;
+                        color: #fff;
+                        
+                        &:hover {
+                            background: #29b6f6;
+                        }
+                    }
+                    
+                    &.btn-danger {
+                        background: #ef5350;
+                        color: #fff;
+                        
+                        &:hover {
+                            background: #e53935;
+                        }
+                    }
+                }
+            }
+        }
+        
+        .measurements-items {
+            list-style: none;
+            margin: 0;
+            padding: 0;
+            max-height: 300px;
+            overflow-y: auto;
+            
+            &::-webkit-scrollbar {
+                width: 6px;
+            }
+            
+            &::-webkit-scrollbar-track {
+                background: rgba(255, 255, 255, 0.05);
+                border-radius: 3px;
+            }
+            
+            &::-webkit-scrollbar-thumb {
+                background: rgba(255, 255, 255, 0.2);
+                border-radius: 3px;
+                
+                &:hover {
+                    background: rgba(255, 255, 255, 0.3);
+                }
+            }
+            
+            .measurement-item {
+                display: flex;
+                align-items: center;
+                padding: 8px;
+                margin-bottom: 5px;
+                background: rgba(255, 255, 255, 0.05);
+                border-radius: 4px;
+                font-size: 12px;
+                transition: background 0.2s;
+                
+                &:hover {
+                    background: rgba(255, 255, 255, 0.1);
+                }
+                
+                .measurement-index {
+                    color: #888;
+                    margin-right: 8px;
+                    font-weight: bold;
+                    min-width: 25px;
+                }
+                
+                .measurement-type {
+                    color: #4fc3f7;
+                    margin-right: 10px;
+                    font-weight: 500;
+                    min-width: 80px;
+                }
+                
+                .measurement-value {
+                    color: #fff;
+                    flex: 1;
+                    word-break: break-all;
+                }
+            }
+        }
+    }
+    
+    .tools-footer {
+        margin-top: 15px;
+        padding-top: 10px;
+        border-top: 1px solid rgba(255, 255, 255, 0.2);
+        
+        .help-text {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 11px;
+            color: #aaa;
+            
+            i {
+                color: #4fc3f7;
+            }
+        }
+    }
+}
+
+// Mars3D specific style overrides
+.mars3d-container {
+    .mars3d-compass {
+        top: 10px;
+        left: 10px;
+    }
+    
+    .mars3d-distanceLegend {
+        bottom: 30px;
+        left: 10px;
+    }
+    
+    .mars3d-locationbar {
+        bottom: 0;
+        left: 0;
+        right: 0;
+        background: rgba(42, 42, 42, 0.9);
+        color: #fff;
+        padding: 5px 10px;
+        font-size: 12px;
+    }
+}
+
+// Measurement label styles
+.mars3d-label-measure {
+    background: rgba(0, 0, 0, 0.8) !important;
+    color: #fff !important;
+    padding: 5px 10px !important;
+    border-radius: 4px !important;
+    font-size: 13px !important;
+    font-weight: bold !important;
+    white-space: nowrap !important;
+    pointer-events: none !important;
+}
+
+// Volume measurement specific styles
+.mars3d-measure-volume {
+    .mars3d-label {
+        background: rgba(255, 0, 0, 0.8) !important;
+        
+        &.cut-volume {
+            background: rgba(255, 100, 0, 0.8) !important;
+        }
+        
+        &.fill-volume {
+            background: rgba(0, 150, 255, 0.8) !important;
+        }
+    }
+}
+
+// Section/Profile chart container
+.mars3d-section-chart {
+    position: absolute;
+    bottom: 50px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 600px;
+    height: 200px;
+    background: rgba(42, 42, 42, 0.95);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    border-radius: 8px;
+    padding: 10px;
+    display: none;
+    
+    &.show {
+        display: block;
+    }
+    
+    .chart-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 10px;
+        color: #fff;
+        
+        h5 {
+            margin: 0;
+            font-size: 14px;
+        }
+        
+        .close-btn {
+            cursor: pointer;
+            color: #fff;
+            font-size: 18px;
+            
+            &:hover {
+                color: #ef5350;
+            }
+        }
+    }
+    
+    .chart-content {
+        width: 100%;
+        height: calc(100% - 30px);
+        background: #fff;
+        border-radius: 4px;
+    }
+}
+
+// Responsive adjustments
+@media (max-width: 768px) {
+    .measurement-tools-panel {
+        right: 5px;
+        top: 5px;
+        min-width: 280px;
+        max-width: calc(100vw - 20px);
+        
+        .tools-grid {
+            grid-template-columns: repeat(2, 1fr);
+        }
+    }
+    
+    .mars3d-section-chart {
+        width: calc(100vw - 20px);
+        max-width: 600px;
+    }
+}
