@@ -1,0 +1,238 @@
+.persistent-measurements {
+    background: rgba(42, 42, 42, 0.95);
+    border-radius: 8px;
+    padding: 15px;
+    color: white;
+    max-height: 500px;
+    display: flex;
+    flex-direction: column;
+    
+    .measurements-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 15px;
+        padding-bottom: 10px;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        
+        h4 {
+            margin: 0;
+            font-size: 16px;
+            font-weight: 600;
+        }
+        
+        .filter-buttons {
+            display: flex;
+            gap: 5px;
+            
+            .filter-btn {
+                background: rgba(255, 255, 255, 0.1);
+                border: 1px solid rgba(255, 255, 255, 0.2);
+                color: white;
+                padding: 5px 10px;
+                border-radius: 4px;
+                cursor: pointer;
+                transition: all 0.3s;
+                font-size: 12px;
+                
+                &:hover {
+                    background: rgba(255, 255, 255, 0.15);
+                }
+                
+                &.active {
+                    background: #4CAF50;
+                    border-color: #4CAF50;
+                }
+                
+                i {
+                    margin: 0;
+                }
+            }
+        }
+    }
+    
+    .measurements-loading,
+    .measurements-error {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        padding: 40px;
+        opacity: 0.7;
+        
+        i {
+            font-size: 32px;
+            margin-bottom: 10px;
+        }
+        
+        p {
+            margin: 0;
+        }
+    }
+    
+    .measurements-list {
+        flex: 1;
+        overflow-y: auto;
+        
+        .empty-state {
+            text-align: center;
+            padding: 40px 20px;
+            opacity: 0.5;
+            
+            i {
+                font-size: 48px;
+                margin-bottom: 10px;
+                display: block;
+            }
+            
+            p {
+                margin: 0 0 5px 0;
+            }
+            
+            small {
+                opacity: 0.8;
+            }
+        }
+        
+        .measurement-item {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 12px;
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 6px;
+            margin-bottom: 8px;
+            cursor: pointer;
+            transition: all 0.3s;
+            
+            &:hover {
+                background: rgba(255, 255, 255, 0.08);
+                border-color: rgba(255, 255, 255, 0.2);
+            }
+            
+            &.selected {
+                background: rgba(76, 175, 80, 0.2);
+                border-color: #4CAF50;
+            }
+            
+            .measurement-icon {
+                width: 40px;
+                height: 40px;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                background: rgba(255, 255, 255, 0.1);
+                border-radius: 50%;
+                
+                i {
+                    font-size: 18px;
+                }
+            }
+            
+            .measurement-info {
+                flex: 1;
+                
+                h5 {
+                    margin: 0 0 5px 0;
+                    font-size: 14px;
+                    font-weight: 600;
+                }
+                
+                .measurement-value {
+                    font-size: 13px;
+                    color: #4CAF50;
+                    font-weight: 500;
+                    margin-bottom: 3px;
+                }
+                
+                .measurement-meta {
+                    font-size: 11px;
+                    opacity: 0.6;
+                    
+                    .measurement-date {
+                        margin-right: 10px;
+                    }
+                }
+            }
+            
+            .measurement-actions {
+                display: flex;
+                gap: 5px;
+                
+                .btn {
+                    padding: 4px 8px;
+                    font-size: 11px;
+                    opacity: 0.8;
+                    
+                    &:hover {
+                        opacity: 1;
+                    }
+                }
+            }
+        }
+    }
+    
+    .measurement-create-dialog {
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        background: rgba(0, 0, 0, 0.8);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        z-index: 10000;
+        
+        .dialog-content {
+            background: #2a2a2a;
+            border-radius: 8px;
+            padding: 20px;
+            min-width: 400px;
+            max-width: 500px;
+            
+            h4 {
+                margin: 0 0 20px 0;
+                color: white;
+            }
+            
+            .form-group {
+                margin-bottom: 15px;
+                
+                label {
+                    display: block;
+                    margin-bottom: 5px;
+                    font-size: 12px;
+                    color: rgba(255, 255, 255, 0.8);
+                }
+                
+                input, textarea {
+                    width: 100%;
+                    background: rgba(255, 255, 255, 0.1);
+                    border: 1px solid rgba(255, 255, 255, 0.2);
+                    color: white;
+                    padding: 8px;
+                    border-radius: 4px;
+                    
+                    &:focus {
+                        outline: none;
+                        border-color: #4CAF50;
+                        background: rgba(255, 255, 255, 0.15);
+                    }
+                }
+            }
+            
+            .dialog-actions {
+                display: flex;
+                justify-content: flex-end;
+                gap: 10px;
+                margin-top: 20px;
+                
+                .btn {
+                    padding: 8px 16px;
+                }
+            }
+        }
+    }
+}

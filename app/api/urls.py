@@ -8,6 +8,9 @@ from .transformation_handler import TaskTransformationView
 from .imageuploads import Thumbnail, ImageDownload
 from .processingnodes import ProcessingNodeViewSet, ProcessingNodeOptionsView
 from .admin import AdminUserViewSet, AdminGroupViewSet, AdminProfileViewSet
+from .surveys import SurveyViewSet
+from .designs import DesignViewSet
+from .measurements import MeasurementViewSet
 from rest_framework_nested import routers
 from rest_framework_jwt.views import obtain_jwt_token
 from .tiler import TileJson, Bounds, Metadata, Tiles, Export
@@ -22,6 +25,9 @@ router = routers.DefaultRouter()
 router.register(r'projects', ProjectViewSet)
 router.register(r'processingnodes', ProcessingNodeViewSet)
 router.register(r'presets', PresetViewSet, basename='presets')
+router.register(r'surveys', SurveyViewSet, basename='surveys')
+router.register(r'designs', DesignViewSet, basename='designs')
+router.register(r'measurements', MeasurementViewSet, basename='measurements')
 
 tasks_router = routers.NestedSimpleRouter(router, r'projects', lookup='project')
 tasks_router.register(r'tasks', TaskViewSet, basename='projects-tasks')

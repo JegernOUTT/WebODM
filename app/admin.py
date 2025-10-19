@@ -17,6 +17,9 @@ from app.models import PluginDatum
 from app.models import Preset
 from app.models import Plugin
 from app.models import Profile
+from app.models import Survey
+from app.models import Design
+from app.models import Measurement
 from app.plugins import get_plugin_by_name, enable_plugin, disable_plugin, delete_plugin, valid_plugin, \
     get_plugins_persistent_path, clear_plugins_cache, init_plugins
 from .models import Project, Task, Setting, Theme
@@ -46,6 +49,106 @@ class TaskAdmin(admin.ModelAdmin):
 
 
 admin.site.register(Task, TaskAdmin)
+
+
+class SurveyAdmin(admin.ModelAdmin):
+    list_display = ('id', 'name', 'project', 'date', 'task', 'created_at')
+    list_filter = ('date', 'project')
+    search_fields = ('name', 'project__name', 'description')
+    date_hierarchy = 'date'
+    ordering = ['-date', '-created_at']
+    readonly_fields = ('created_at', 'updated_at')
+    
+    fieldsets = (
+        (None, {
+            'fields': ('project', 'name', 'date', 'task')
+        }),
+        (_('Details'), {
+            'fields': ('description', 'metadata')
+        }),
+        (_('Timestamps'), {
+            'fields': ('created_at', 'updated_at'),
+            'classes': ('collapse',)
+        })
+    )
+
+
+admin.site.register(Survey, SurveyAdmin)
+
+
+class DesignAdmin(admin.ModelAdmin):
+    list_display = ('id', 'name', 'project', 'active', 'file_format', 'epsg', 'uploaded_at')
+    list_filter = ('active', 'file_format', 'project')
+    search_fields = ('name', 'project__name', 'description')
+    ordering = ['-uploaded_at']
+    readonly_fields = ('uploaded_at', 'file_path', 'file_format', 'epsg', 'extent')
+    
+    fieldsets = (
+        (None, {
+            'fields': ('project', 'name', 'active', 'version')
+        }),
+        (_('File Information'), {
+            'fields': ('file_path', 'file_format', 'epsg', 'extent')
+        }),
+        (_('Details'), {
+            'fields': ('description', 'metadata')
+        }),
+        (_('Timestamps'), {
+            'fields': ('uploaded_at',),
+            'classes': ('collapse',)
+        })
+    )
+    
+    def has_add_permission(self, request):
+        # Designs should be uploaded through API to handle file processing
+        return False
+
+
+admin.site.register(Design, DesignAdmin)
+
+
+class MeasurementAdmin(admin.ModelAdmin):
+    list_display = ('id', 'name', 'project', 'measurement_type', 'created_by', 'created_at')
+    list_filter = ('measurement_type', 'project', 'created_at')
+    search_fields = ('name', 'project__name', 'description')
+    date_hierarchy = 'created_at'
+    ordering = ['-created_at']
+    readonly_fields = ('created_at', 'updated_at', 'geometry', 'length', 'area_2d', 'area_3d', 
+                      'volume', 'cut_volume', 'fill_volume', 'net_volume', 'elevation_profile', 
+                      'point_elevation')
+    
+    fieldsets = (
+        (None, {
+            'fields': ('project', 'name', 'measurement_type', 'created_by')
+        }),
+        (_('Geometry'), {
+            'fields': ('geometry',)
+        }),
+        (_('Surface References'), {
+            'fields': (('from_surface_type', 'from_survey', 'from_design'),
+                      ('to_surface_type', 'to_survey', 'to_design'))
+        }),
+        (_('Results'), {
+            'fields': ('length', 'area_2d', 'area_3d', 'volume', 
+                      'cut_volume', 'fill_volume', 'net_volume',
+                      'base_elevation', 'point_elevation', 'elevation_profile')
+        }),
+        (_('Parameters'), {
+            'fields': ('calculation_parameters',),
+            'classes': ('collapse',)
+        }),
+        (_('Metadata'), {
+            'fields': ('description', 'created_at', 'updated_at'),
+            'classes': ('collapse',)
+        })
+    )
+    
+    def has_add_permission(self, request):
+        # Measurements should be created through API to handle calculations
+        return False
+
+
+admin.site.register(Measurement, MeasurementAdmin)
 
 admin.site.register(Preset, admin.ModelAdmin)
 

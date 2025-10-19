@@ -18,7 +18,8 @@ module.exports = {
     Dashboard: ['./app/static/app/js/Dashboard.jsx'],
     MapView: ['./app/static/app/js/MapView.jsx'],
     CesiumModelView: ['./app/static/app/js/CesiumModelView.jsx'],
-    ModelViewWrapper: ['./app/static/app/js/ModelViewWrapper.jsx']
+    ModelViewWrapper: ['./app/static/app/js/ModelViewWrapper.jsx'],
+    SurveyComponents: ['./app/static/app/js/components/SurveyManager.jsx']
   },
 
   output: {

@@ -1,0 +1,200 @@
+.mars3d-viewer-with-surveys {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    
+    .survey-controls {
+        position: absolute;
+        top: 70px;
+        right: 10px;
+        z-index: 1000;
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+        
+        .control-btn {
+            background: rgba(42, 42, 42, 0.95);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            color: white;
+            padding: 10px 15px;
+            border-radius: 6px;
+            cursor: pointer;
+            transition: all 0.3s;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            min-width: 120px;
+            
+            &:hover {
+                background: rgba(60, 60, 60, 0.95);
+                border-color: rgba(255, 255, 255, 0.3);
+            }
+            
+            &.active {
+                background: rgba(76, 175, 80, 0.9);
+                border-color: #4CAF50;
+            }
+            
+            i {
+                font-size: 16px;
+            }
+            
+            span {
+                font-size: 13px;
+                font-weight: 500;
+            }
+        }
+    }
+    
+    .panel-container {
+        position: absolute;
+        background: rgba(30, 30, 30, 0.98);
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        border-radius: 8px;
+        box-shadow: 0 4px 20px rgba(0, 0, 0, 0.5);
+        z-index: 999;
+        
+        &.survey-panel {
+            top: 70px;
+            left: 10px;
+            width: 400px;
+            max-height: 70vh;
+        }
+        
+        &.measurements-panel {
+            top: 70px;
+            left: 420px;
+            width: 350px;
+            max-height: 60vh;
+        }
+        
+        &.comparison-panel {
+            bottom: 40px;
+            right: 10px;
+            width: 450px;
+            max-height: 50vh;
+        }
+        
+        .panel-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 12px 15px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 8px 8px 0 0;
+            
+            h3 {
+                margin: 0;
+                color: white;
+                font-size: 16px;
+                font-weight: 600;
+            }
+            
+            .close-btn {
+                background: transparent;
+                border: none;
+                color: rgba(255, 255, 255, 0.6);
+                cursor: pointer;
+                padding: 5px;
+                transition: color 0.3s;
+                
+                &:hover {
+                    color: white;
+                }
+                
+                i {
+                    font-size: 18px;
+                }
+            }
+        }
+    }
+    
+    .survey-status-bar {
+        position: absolute;
+        bottom: 0;
+        left: 0;
+        right: 0;
+        background: rgba(42, 42, 42, 0.95);
+        border-top: 1px solid rgba(255, 255, 255, 0.1);
+        padding: 8px 15px;
+        display: flex;
+        gap: 20px;
+        align-items: center;
+        z-index: 100;
+        
+        .status-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            color: white;
+            font-size: 13px;
+            
+            i {
+                opacity: 0.7;
+            }
+            
+            span {
+                opacity: 0.9;
+            }
+        }
+    }
+    
+    // Responsive adjustments
+    @media (max-width: 1200px) {
+        .panel-container {
+            &.survey-panel {
+                width: 350px;
+            }
+            
+            &.measurements-panel {
+                left: 370px;
+                width: 320px;
+            }
+            
+            &.comparison-panel {
+                width: 400px;
+            }
+        }
+    }
+    
+    @media (max-width: 768px) {
+        .survey-controls {
+            top: 10px;
+            right: 10px;
+            flex-direction: row;
+            
+            .control-btn {
+                min-width: auto;
+                padding: 8px 12px;
+                
+                span {
+                    display: none;
+                }
+            }
+        }
+        
+        .panel-container {
+            position: fixed;
+            top: 60px !important;
+            left: 10px !important;
+            right: 10px !important;
+            width: auto !important;
+            max-height: 80vh !important;
+            
+            &.measurements-panel,
+            &.comparison-panel {
+                left: 10px !important;
+            }
+        }
+        
+        .survey-status-bar {
+            font-size: 11px;
+            padding: 6px 10px;
+            
+            .status-item {
+                font-size: 11px;
+            }
+        }
+    }
+}
