@@ -245,31 +245,7 @@ def export_pointcloud(self, input, **opts):
         logger.error(str(e))
         return {'error': str(e)}
 
-@app.task(ignore_result=True, time_limit=settings.WORKERS_MAX_TIME_LIMIT)
-def generate_3d_tiles(task_id):
-    """Check for native ODM 3D Tiles"""
-    from app.models import Task
-    
-    logger.info(f"Checking for 3D Tiles for task {task_id}")
-    
-    try:
-        task = Task.objects.get(pk=task_id)
-    except ObjectDoesNotExist:
-        logger.error(f"Task {task_id} not found")
-        return False
-    
-    # Check if ODM 3D tiles exist
-    has_pointcloud = os.path.exists(task.assets_path('3d_tiles', 'pointcloud', 'tileset.json'))
-    has_model = os.path.exists(task.assets_path('3d_tiles', 'model', 'tileset.json'))
-    
-    if has_pointcloud or has_model:
-        logger.info(f"Task {task_id} has 3D Tiles (pointcloud: {has_pointcloud}, model: {has_model})")
-        task.update_available_assets_field()
-        task.save()
-        return True
-    else:
-        logger.warning(f"Task {task_id} does not have 3D Tiles. Please reprocess with --3d-tiles option.")
-        return False
+
 
 @app.task(ignore_result=True)
 def check_quotas():

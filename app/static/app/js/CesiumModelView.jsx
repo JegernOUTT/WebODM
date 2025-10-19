@@ -1,662 +1,523 @@
 import React from "react";
 import PropTypes from 'prop-types';
 
-/**
- * Props (all optional except the token which is inlined below):
- * - projectId: string|number
- * - taskId: string
- * - modelIonAssetId?: number     // if set, loads model from ion (ignores local)
- * - pointIonAssetId?: number     // if set, loads point cloud from ion (ignores local)
- * - autoload?: { model?: boolean, pointcloud?: boolean }
- *
- * Local endpoints used when no ion asset IDs are supplied:
- *   /api/projects/{projectId}/tasks/{taskId}/3d_tiles/model/tileset.json
- *   /api/projects/{projectId}/tasks/{taskId}/3d_tiles/pointcloud/tileset.json
- */
-
 const ION_ACCESS_TOKEN =
-  "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJqdGkiOiJiOWJlMGVkOC0yZGZiLTQ2N2ItODllYi0xMDk5Nzc3ZGRjZWEiLCJpZCI6MzUxNzYyLCJpYXQiOjE3NjA3OTIzOTV9.GV_YsC9AFpWRv6RmDUa_nDOAlaH7-adQzRyFgveDaVE";
-
-const IMAGERY_STYLES = {
-  Aerial: 'AERIAL',
-  "Aerial + Labels": 'AERIAL_WITH_LABELS',
-  Road: 'ROAD',
-  Satellite: 'AERIAL'
-};
+    "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJqdGkiOiJiOWJlMGVkOC0yZGZiLTQ2N2ItODllYi0xMDk5Nzc3ZGRjZWEiLCJpZCI6MzUxNzYyLCJpYXQiOjE3NjA3OTIzOTV9.GV_YsC9AFpWRv6RmDUa_nDOAlaH7-adQzRyFgveDaVE";
 
 export default class CesiumModelView extends React.Component {
-  static propTypes = {
-    projectId: PropTypes.string,
-    taskId: PropTypes.string,
-    modelIonAssetId: PropTypes.number,
-    pointIonAssetId: PropTypes.number,
-    autoload: PropTypes.shape({
-      model: PropTypes.bool,
-      pointcloud: PropTypes.bool
-    })
-  };
-
-  static defaultProps = {
-    autoload: { model: true, pointcloud: false }
-  };
-
-  constructor(props) {
-    super(props);
-    
-    this.containerRef = React.createRef();
-    this.viewerRef = null;
-    this.imageryLayerRef = null;
-    this.roRef = null;
-    this.modelRef = null;
-    this.pointRef = null;
-    
-    this.state = {
-      showModel: !!props.autoload.model,
-      showPoint: !!props.autoload.pointcloud,
-      showImagery: true,
-      useTerrain: false,  // Default to false to avoid depth issues
-      lighting: true,
-      depthTest: false,   // Add depth test toggle
-      styleName: "Aerial",
-      cesiumLoading: !window.Cesium
+    static propTypes = {
+        projectId: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+        taskId: PropTypes.string,
+        modelIonAssetId: PropTypes.number,
+        autoload: PropTypes.shape({
+            model: PropTypes.bool
+        })
     };
-  }
 
-  // -----------------------
-  // Cesium init / teardown
-  // -----------------------
-  componentDidMount() {
-    // Load Cesium if not already loaded
-    if (!window.Cesium) {
-      this.loadCesium();
-    } else {
-      this.initViewer();
-    }
-  }
-
-  loadCesium() {
-    // Check if Cesium script is already being loaded
-    if (window.cesiumLoading) {
-      // Wait for it to finish loading
-      const checkInterval = setInterval(() => {
-        if (window.Cesium) {
-          clearInterval(checkInterval);
-          this.initViewer();
-        }
-      }, 100);
-      return;
-    }
-
-    window.cesiumLoading = true;
-
-    // Load Cesium from CDN
-    const script = document.createElement('script');
-    script.src = 'https://cesium.com/downloads/cesiumjs/releases/1.95/Build/Cesium/Cesium.js';
-    script.onload = () => {
-      // Load Cesium CSS
-      const link = document.createElement('link');
-      link.rel = 'stylesheet';
-      link.href = 'https://cesium.com/downloads/cesiumjs/releases/1.95/Build/Cesium/Widgets/widgets.css';
-      document.head.appendChild(link);
-
-      window.cesiumLoading = false;
-      this.setState({ cesiumLoading: false });
-      this.initViewer();
+    static defaultProps = {
+        autoload: {model: true}
     };
-    script.onerror = () => {
-      console.error("Failed to load Cesium from CDN");
-      window.cesiumLoading = false;
-      this.setState({ cesiumLoading: false });
-    };
-    document.head.appendChild(script);
-  }
 
-  initViewer() {
-    const Cesium = window.Cesium;
-    if (!Cesium) {
-      console.error("Cesium not available after loading attempt");
-      return;
-    }
-    
-    Cesium.Ion.defaultAccessToken = ION_ACCESS_TOKEN;
+    constructor(props) {
+        super(props);
 
-    // Create viewer
-    this.viewerRef = new Cesium.Viewer(this.containerRef.current, {
-      animation: false,
-      timeline: false,
-      baseLayerPicker: false,
-      geocoder: false,
-      homeButton: false,
-      sceneModePicker: true,
-      navigationHelpButton: false,
-      fullscreenButton: false,
-      selectionIndicator: false,
-      infoBox: false,
-      requestRenderMode: true, // render on demand
-    });
+        this.containerRef = React.createRef();
+        this.viewerRef = null;
+        this.modelRef = null;
 
-    const viewer = this.viewerRef;
-
-    // Imagery & terrain (ion)
-    this.initializeCesium();
-  }
-
-  async initializeCesium() {
-    const Cesium = window.Cesium;
-    const viewer = this.viewerRef;
-    const { styleName, useTerrain, lighting, showModel, showPoint } = this.state;
-
-    // Use older Cesium API for compatibility
-    try {
-      // Remove default imagery
-      viewer.imageryLayers.removeAll();
-      
-      // Add Bing Maps imagery (or use Ion if available)
-      if (Cesium.IonImageryProvider) {
-        // Try Ion first
-        const imagery = new Cesium.IonImageryProvider({ assetId: 2 }); // Bing Maps
-        this.imageryLayerRef = viewer.imageryLayers.addImageryProvider(imagery);
-      } else {
-        // Fallback to Bing Maps directly
-        const imagery = new Cesium.BingMapsImageryProvider({
-          url: 'https://dev.virtualearth.net',
-          key: 'Bing Maps Key', // You'll need a real key for production
-          mapStyle: Cesium.BingMapsStyle.AERIAL_WITH_LABELS
-        });
-        this.imageryLayerRef = viewer.imageryLayers.addImageryProvider(imagery);
-      }
-    } catch (e) {
-      console.warn("Could not load imagery provider:", e);
-      // Use default imagery
+        this.state = {
+            cesiumLoading: !window.Cesium,
+            translationX: 0,
+            translationY: 0,
+            translationZ: 0,
+            rotationX: 0,  // No initial correction needed - handled on backend
+            rotationY: 0,
+            rotationZ: 0,
+            showTuning: false
+        };
     }
 
-    // Set terrain provider
-    if (useTerrain) {
-      try {
-        if (Cesium.createWorldTerrain) {
-          viewer.terrainProvider = Cesium.createWorldTerrain();
-        } else if (Cesium.CesiumTerrainProvider) {
-          viewer.terrainProvider = new Cesium.CesiumTerrainProvider({
-            url: Cesium.IonResource.fromAssetId(1) // Cesium World Terrain
-          });
-        }
-      } catch (e) {
-        console.warn("Could not load terrain:", e);
-        viewer.terrainProvider = new Cesium.EllipsoidTerrainProvider();
-      }
-    } else {
-      viewer.terrainProvider = new Cesium.EllipsoidTerrainProvider();
-    }
 
-    viewer.scene.globe.enableLighting = lighting;
-    viewer.shadows = lighting;
-    
-    // Disable depth testing by default to prevent point clouds from being hidden
-    viewer.scene.globe.depthTestAgainstTerrain = false;
-
-    // ResizeObserver to avoid zero-size framebuffer warnings
-    this.roRef = new ResizeObserver(() => {
-      if (!viewer.isDestroyed()) {
-        viewer.resize();
-        viewer.scene.requestRender();
-      }
-    });
-    this.roRef.observe(this.containerRef.current);
-
-    // Check what tiles are available
-    this.checkAvailableTiles();
-  }
-  
-  async checkAvailableTiles() {
-    const { projectId, taskId } = this.props;
-    const { showModel, showPoint } = this.state;
-    
-    if (!projectId || !taskId) {
-      console.warn("No projectId or taskId provided");
-      return;
-    }
-    
-    try {
-      const statusUrl = `/api/projects/${projectId}/tasks/${taskId}/3d_tiles/status`;
-      const response = await fetch(statusUrl);
-      const status = await response.json();
-      
-      console.log("3D Tiles availability:", status);
-      
-      // Update state based on what's actually available
-      if (!status.model && showModel) {
-        this.setState({ showModel: false });
-      }
-      if (!status.pointcloud && showPoint) {
-        this.setState({ showPoint: false });
-      }
-      
-      // Load what's available and requested
-      if (status.model && showModel) {
-        this.loadOrShowModel(true);
-      }
-      if (status.pointcloud && showPoint) {
-        this.loadOrShowPoint(true);
-      }
-      
-      // If nothing was requested but point cloud is available, show it
-      if (!showModel && !showPoint && status.pointcloud) {
-        this.setState({ showPoint: true });
-        this.loadOrShowPoint(true);
-      }
-    } catch (e) {
-      console.warn("Could not check tiles availability:", e);
-      // Try to load anyway
-      if (showModel) this.loadOrShowModel(true);
-      if (showPoint) this.loadOrShowPoint(true);
-    }
-  }
-
-  componentWillUnmount() {
-    try {
-      if (this.roRef) this.roRef.disconnect();
-    } catch {}
-    if (this.viewerRef && typeof this.viewerRef.isDestroyed === 'function' && !this.viewerRef.isDestroyed()) {
-      this.viewerRef.destroy();
-    }
-    this.viewerRef = null;
-  }
-
-  // -----------------------
-  // Helpers (loading tiles)
-  // -----------------------
-  zoomTo = async (target) => {
-    const viewer = this.viewerRef;
-    if (!viewer || !target) return;
-    try {
-      await viewer.zoomTo(target);
-    } catch {
-      // fallback if bounding volume is odd
-      viewer.scene.camera.flyHome(1.0);
-    } finally {
-      viewer.scene.requestRender();
-    }
-  };
-
-  addTilesFromUrl = async (url) => {
-    const { Cesium } = window;
-    const viewer = this.viewerRef;
-    
-    let tileset;
-    // Check if newer API is available
-    if (Cesium.Cesium3DTileset.fromUrl) {
-      tileset = await Cesium.Cesium3DTileset.fromUrl(url, {
-        dynamicScreenSpaceError: true,
-        foveatedScreenSpaceError: true,
-      });
-    } else {
-      // Use older constructor API
-      tileset = new Cesium.Cesium3DTileset({
-        url: url,
-        dynamicScreenSpaceError: true
-      });
-    }
-    
-    viewer.scene.primitives.add(tileset);
-    
-    // Wait for tileset to be ready
-    if (tileset.readyPromise) {
-      await tileset.readyPromise;
-    }
-    
-    // Disable depth test against terrain for point clouds
-    // This prevents the point cloud from being hidden under terrain
-    if (url.includes('pointcloud')) {
-      tileset.pointCloudShading = {
-        attenuation: true,
-        geometricErrorScale: 1.0,
-        maximumAttenuation: 2.0,
-        baseResolution: 0.05,
-        eyeDomeLighting: true,
-        eyeDomeLightingStrength: 1.0,
-        eyeDomeLightingRadius: 1.0
-      };
-      
-      // Disable depth testing against globe
-      if (viewer.scene.globe) {
-        viewer.scene.globe.depthTestAgainstTerrain = false;
-      }
-    }
-    
-    return tileset;
-  };
-
-  addTilesFromIon = async (assetId) => {
-    const { Cesium } = window;
-    const res = await Cesium.IonResource.fromAssetId(assetId);
-    return this.addTilesFromUrl(res);
-  };
-
-  loadOrShowModel = async (visible) => {
-    const viewer = this.viewerRef;
-    const { projectId, taskId, modelIonAssetId } = this.props;
-    if (!viewer) return;
-    if (!this.modelRef) {
-      // First check if model tiles exist
-      if (!modelIonAssetId) {
-        try {
-          const statusUrl = `/api/projects/${projectId}/tasks/${taskId}/3d_tiles/status`;
-          const response = await fetch(statusUrl);
-          const status = await response.json();
-          
-          if (!status.model) {
-            console.log("No model tiles available for this task");
-            this.setState({ showModel: false });
-            return;
-          }
-        } catch (e) {
-          console.warn("Could not check model tiles status:", e);
-        }
-      }
-      
-      try {
-        const tileset = modelIonAssetId
-          ? await this.addTilesFromIon(modelIonAssetId)
-          : await this.addTilesFromUrl(
-              `/api/projects/${projectId}/tasks/${taskId}/3d_tiles/model/tileset.json`
-            );
-        this.modelRef = tileset;
-      } catch (e) {
-        console.warn("Model tiles not available:", e.message || e);
-        this.setState({ showModel: false });
-        return;
-      }
-    }
-    this.modelRef.show = !!visible;
-    if (visible) await this.zoomTo(this.modelRef);
-  };
-
-  loadOrShowPoint = async (visible) => {
-    const viewer = this.viewerRef;
-    const { projectId, taskId, pointIonAssetId } = this.props;
-    if (!viewer) return;
-    if (!this.pointRef) {
-      // First check if point cloud tiles exist
-      if (!pointIonAssetId) {
-        try {
-          const statusUrl = `/api/projects/${projectId}/tasks/${taskId}/3d_tiles/status`;
-          const response = await fetch(statusUrl);
-          const status = await response.json();
-          
-          if (!status.pointcloud) {
-            console.log("No point cloud tiles available for this task");
-            this.setState({ showPoint: false });
-            return;
-          }
-        } catch (e) {
-          console.warn("Could not check point cloud tiles status:", e);
-        }
-      }
-      
-      try {
-        const tileset = pointIonAssetId
-          ? await this.addTilesFromIon(pointIonAssetId)
-          : await this.addTilesFromUrl(
-              `/api/projects/${projectId}/tasks/${taskId}/3d_tiles/pointcloud/tileset.json`
-            );
-        this.pointRef = tileset;
-      } catch (e) {
-        console.warn("Point cloud tiles not available:", e.message || e);
-        this.setState({ showPoint: false });
-        return;
-      }
-    }
-    this.pointRef.show = !!visible;
-    if (visible) await this.zoomTo(this.pointRef);
-  };
-
-  // -----------------------
-  // React to toggle changes
-  // -----------------------
-  componentDidUpdate(prevProps, prevState) {
-    const { showModel, showPoint, styleName, showImagery, useTerrain, lighting, depthTest } = this.state;
-    const viewer = this.viewerRef;
-    
-    if (!viewer) return;
-
-    // Handle model visibility change
-    if (prevState.showModel !== showModel) {
-      if (showModel) {
-        this.loadOrShowModel(true);
-      } else if (this.modelRef) {
-        this.modelRef.show = false;
-        viewer.scene.requestRender();
-      }
-    }
-
-    // Handle point cloud visibility change
-    if (prevState.showPoint !== showPoint) {
-      if (showPoint) {
-        this.loadOrShowPoint(true);
-      } else if (this.pointRef) {
-        this.pointRef.show = false;
-        viewer.scene.requestRender();
-      }
-    }
-
-    // Handle style change
-    if (prevState.styleName !== styleName) {
-      this.updateImageryStyle();
-    }
-
-    // Handle imagery visibility change
-    if (prevState.showImagery !== showImagery && this.imageryLayerRef) {
-      this.imageryLayerRef.show = showImagery;
-      viewer.scene.requestRender();
-    }
-
-    // Handle terrain change
-    if (prevState.useTerrain !== useTerrain) {
-      this.updateTerrain();
-    }
-
-    // Handle lighting change
-    if (prevState.lighting !== lighting) {
-      viewer.scene.globe.enableLighting = lighting;
-      viewer.shadows = lighting;
-      viewer.scene.requestRender();
-    }
-    
-    // Handle depth test change
-    if (prevState.depthTest !== depthTest && viewer.scene.globe) {
-      viewer.scene.globe.depthTestAgainstTerrain = depthTest;
-      viewer.scene.requestRender();
-    }
-  }
-
-  async updateImageryStyle() {
-    const viewer = this.viewerRef;
-    const { styleName, showImagery } = this.state;
-    if (!viewer) return;
-    
-    const { Cesium } = window;
-    
-    try {
-      viewer.imageryLayers.removeAll();
-      
-      // Simple imagery provider selection
-      let imagery;
-      if (styleName === 'Road' || styleName === 'ROAD') {
-        // Use OpenStreetMap for road view
-        imagery = new Cesium.OpenStreetMapImageryProvider({
-          url: 'https://a.tile.openstreetmap.org/'
-        });
-      } else {
-        // Use Ion or Bing for aerial views
-        if (Cesium.IonImageryProvider) {
-          imagery = new Cesium.IonImageryProvider({ assetId: 2 });
+    componentDidMount() {
+        if (!window.Cesium) {
+            this.loadCesium();
         } else {
-          imagery = new Cesium.BingMapsImageryProvider({
-            url: 'https://dev.virtualearth.net',
-            mapStyle: styleName.includes('Labels') ? 
-              Cesium.BingMapsStyle.AERIAL_WITH_LABELS : 
-              Cesium.BingMapsStyle.AERIAL
-          });
+            this.initViewer();
         }
-      }
-      
-      this.imageryLayerRef = viewer.imageryLayers.addImageryProvider(imagery);
-      this.imageryLayerRef.show = showImagery;
-      viewer.scene.requestRender();
-    } catch (e) {
-      console.warn("Could not update imagery style:", e);
+        document.addEventListener('keydown', this.handleKeyPress);
     }
-  }
 
-  async updateTerrain() {
-    const viewer = this.viewerRef;
-    const { useTerrain } = this.state;
-    if (!viewer) return;
-    
-    const { Cesium } = window;
-    
-    if (useTerrain) {
-      try {
-        if (Cesium.createWorldTerrain) {
-          viewer.terrainProvider = Cesium.createWorldTerrain();
-        } else if (Cesium.CesiumTerrainProvider) {
-          viewer.terrainProvider = new Cesium.CesiumTerrainProvider({
-            url: Cesium.IonResource.fromAssetId(1)
-          });
+    requestRender = () => {
+        if (this.viewerRef && !this.viewerRef.isDestroyed()) {
+            this.viewerRef.scene.requestRender();
         }
-      } catch (e) {
-        console.warn("Could not load terrain:", e);
-        viewer.terrainProvider = new Cesium.EllipsoidTerrainProvider();
-      }
-    } else {
-      viewer.terrainProvider = new Cesium.EllipsoidTerrainProvider();
     }
-    
-    viewer.scene.requestRender();
-  }
 
-  // -----------------------
-  // UI
-  // -----------------------
-  resetView = async () => {
-    if (this.modelRef?.show) return this.zoomTo(this.modelRef);
-    if (this.pointRef?.show) return this.zoomTo(this.pointRef);
-    this.viewerRef?.scene.camera.flyHome(1.0);
-  };
+    loadCesium() {
+        if (window.cesiumLoading) {
+            const checkInterval = setInterval(() => {
+                if (window.Cesium) {
+                    clearInterval(checkInterval);
+                    this.initViewer();
+                }
+            }, 100);
+            return;
+        }
 
-  render() {
-    const { showModel, showPoint, showImagery, useTerrain, lighting, depthTest, styleName, cesiumLoading } = this.state;
-    
-    if (cesiumLoading) {
-      return (
-        <div style={{ 
-          position: "relative", 
-          width: "100%", 
-          height: "100%", 
-          display: "flex", 
-          alignItems: "center", 
-          justifyContent: "center",
-          background: "#1a1a1a",
-          color: "#fff"
-        }}>
-          <div style={{ textAlign: "center" }}>
-            <div style={{ marginBottom: 10 }}>Loading Cesium 3D Viewer...</div>
-            <div style={{ fontSize: 12, opacity: 0.7 }}>This may take a moment on first load</div>
-          </div>
-        </div>
-      );
+        window.cesiumLoading = true;
+
+        // Fix Canvas2D warning globally before loading Cesium
+        if (!window.canvasOptimized) {
+            const originalGetContext = HTMLCanvasElement.prototype.getContext;
+            HTMLCanvasElement.prototype.getContext = function (contextType, options) {
+                if (contextType === '2d') {
+                    options = options || {};
+                    options.willReadFrequently = true;
+                }
+                return originalGetContext.call(this, contextType, options);
+            };
+            window.canvasOptimized = true;
+        }
+
+        const script = document.createElement('script');
+        script.async = true;
+        script.defer = true;
+        script.src = 'https://cesium.com/downloads/cesiumjs/releases/1.95/Build/Cesium/Cesium.js';
+
+        script.onload = () => {
+            const link = document.createElement('link');
+            link.rel = 'stylesheet';
+            link.href = 'https://cesium.com/downloads/cesiumjs/releases/1.95/Build/Cesium/Widgets/widgets.css';
+            document.head.appendChild(link);
+
+            window.cesiumLoading = false;
+            this.setState({cesiumLoading: false});
+
+            requestAnimationFrame(() => {
+                this.initViewer();
+            });
+        };
+        script.onerror = () => {
+            console.error("Failed to load Cesium from CDN");
+            window.cesiumLoading = false;
+            this.setState({cesiumLoading: false});
+        };
+        document.head.appendChild(script);
     }
-    
-    return (
-    <div style={{ position: "relative", width: "100%", height: "100%" }}>
-      <div ref={this.containerRef} style={{ position: "absolute", inset: 0 }} />
-      <div
-        style={{
-          position: "absolute",
-          right: 16,
-          top: 16,
-          padding: 12,
-          width: 260,
-          background: "rgba(20,20,20,0.75)",
-          color: "#fff",
-          borderRadius: 10,
-          fontSize: 13,
-          lineHeight: 1.35,
-          backdropFilter: "blur(6px)",
-        }}
-      >
-        <div style={{ marginBottom: 8, fontWeight: 600 }}>Display Options</div>
 
-        <button
-          onClick={this.resetView}
-          style={{
-            width: "100%",
-            padding: "8px 10px",
-            marginBottom: 10,
-            borderRadius: 8,
-            border: "1px solid rgba(255,255,255,0.2)",
-            background: "rgba(255,255,255,0.06)",
-            color: "#fff",
-            cursor: "pointer",
-          }}
-        >
-          Reset View
-        </button>
+    initViewer() {
+        const Cesium = window.Cesium;
+        const container = this.containerRef.current;
+        if (!Cesium || !container) return;
 
-        <label style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 6 }}>
-          <input type="checkbox" checked={showModel} onChange={(e) => this.setState({ showModel: e.target.checked })} />
-          3D Model
-        </label>
+        // Ensure container has dimensions
+        const rect = container.getBoundingClientRect();
+        if (rect.width === 0 || rect.height === 0) {
+            setTimeout(() => this.initViewer(), 100);
+            return;
+        }
 
-        <label style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 6 }}>
-          <input type="checkbox" checked={showPoint} onChange={(e) => this.setState({ showPoint: e.target.checked })} />
-          Point Cloud
-        </label>
+        Cesium.Ion.defaultAccessToken = ION_ACCESS_TOKEN;
 
-        <label style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 6 }}>
-          <input type="checkbox" checked={useTerrain} onChange={(e) => this.setState({ useTerrain: e.target.checked })} />
-          Terrain (ion)
-        </label>
+        // Minimal viewer
+        this.viewerRef = new Cesium.Viewer(container, {
+            animation: false,
+            timeline: false,
+            sceneModePicker: false,
+            baseLayerPicker: false,
+            contextOptions: {
+                webgl: {
+                    alpha: false,
+                    depth: true,
+                    stencil: false,
+                    antialias: true,
+                    premultipliedAlpha: true,
+                    preserveDrawingBuffer: false,
+                    failIfMajorPerformanceCaveat: false
+                }
+            }
+        });
 
-        <label style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 6 }}>
-          <input type="checkbox" checked={showImagery} onChange={(e) => this.setState({ showImagery: e.target.checked })} />
-          Satellite Imagery (ion)
-        </label>
+        this.viewerRef.scene.skyAtmosphere.show = true;
 
-        <label style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 6 }}>
-          <input type="checkbox" checked={lighting} onChange={(e) => this.setState({ lighting: e.target.checked })} />
-          Lighting & Shadows
-        </label>
-        
-        <label style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 10 }}>
-          <input type="checkbox" checked={depthTest} onChange={(e) => this.setState({ depthTest: e.target.checked })} />
-          Depth Test (may hide point cloud)
-        </label>
+        // Load model after a short delay to ensure viewer is ready
+        setTimeout(() => this.loadModel(), 100);
+    }
 
-        <div style={{ marginTop: 8 }}>
-          <div style={{ marginBottom: 4, opacity: 0.9 }}>Map Style</div>
-          <select
-            value={styleName}
-            onChange={(e) => this.setState({ styleName: e.target.value })}
-            style={{
-              width: "100%",
-              padding: "8px 10px",
-              borderRadius: 8,
-              border: "1px solid rgba(255,255,255,0.25)",
-              background: "rgba(255,255,255,0.06)",
-              color: "#fff",
-              cursor: "pointer",
-            }}
-          >
-            {Object.keys(IMAGERY_STYLES).map((k) => (
-              <option key={k} value={k}>
-                {k}
-              </option>
-            ))}
-          </select>
-        </div>
-      </div>
-    </div>
-    );
-  }
+    async loadModel() {
+        const {projectId, taskId} = this.props;
+        if (!projectId || !taskId) return;
+
+        const Cesium = window.Cesium;
+        const viewer = this.viewerRef;
+
+        try {
+            const url = `/api/projects/${projectId}/tasks/${taskId}/3d_tiles/model/tileset.json`;
+            let tileset;
+            if (Cesium.Cesium3DTileset.fromUrl) {
+                // New API (Cesium 1.87+)
+                tileset = await Cesium.Cesium3DTileset.fromUrl(url);
+            } else {
+                // Old API
+                tileset = new Cesium.Cesium3DTileset({url: url});
+            }
+            viewer.scene.primitives.add(tileset);
+            if (tileset.readyPromise) {
+                await tileset.readyPromise;
+            }
+            tileset.maximumScreenSpaceError = 2;
+            this.modelRef = tileset;
+            if (this.state.translationX !== 0 || this.state.translationY !== 0 || this.state.translationZ !== 0 ||
+                this.state.rotationX !== 0 || this.state.rotationY !== 0 || this.state.rotationZ !== 0) {
+                this.applyCoordinateCorrection(tileset);
+            }
+            await viewer.zoomTo(tileset);
+        } catch (e) {
+            console.warn("3D tiles not available for this task");
+        }
+    }
+
+
+    componentWillUnmount() {
+        if (this.viewerRef && !this.viewerRef.isDestroyed()) {
+            this.viewerRef.destroy();
+        }
+        document.removeEventListener('keydown', this.handleKeyPress);
+    }
+
+
+    applyCoordinateCorrection = (tileset) => {
+        const {Cesium} = window;
+        const {correctOrientation, translationX, translationY, translationZ, rotationX, rotationY, rotationZ} = this.state;
+
+        if (!tileset || !Cesium) return;
+
+        // Store the original matrix and center if not already stored
+        if (!tileset._originalModelMatrix) {
+            tileset._originalModelMatrix = tileset.modelMatrix ? tileset.modelMatrix.clone() : Cesium.Matrix4.IDENTITY.clone();
+            // Also store the original center for consistent reference
+            if (tileset.boundingSphere) {
+                tileset._originalCenter = tileset.boundingSphere.center.clone();
+            }
+        }
+
+        try {
+            const applyTransform = () => {
+                // Use the stored original center for consistency
+                const center = tileset._originalCenter || tileset.boundingSphere?.center;
+                if (!center) {
+                    console.log("No center position available for tileset");
+                    return;
+                }
+
+                // Create the local East-North-Up coordinate frame at the tileset's original location
+                const enuToFixed = Cesium.Transforms.eastNorthUpToFixedFrame(center);
+                const fixedToEnu = Cesium.Matrix4.inverse(enuToFixed, new Cesium.Matrix4());
+
+                // Always start fresh from the original matrix
+                let finalMatrix = tileset._originalModelMatrix.clone();
+
+                // Apply rotations if enabled
+                if (correctOrientation) {
+                    // Apply all three rotations: X (pitch), Y (roll), Z (yaw)
+                    const rotX = Cesium.Matrix3.fromRotationX(Cesium.Math.toRadians(rotationX));
+                    const rotY = Cesium.Matrix3.fromRotationY(Cesium.Math.toRadians(rotationY));
+                    const rotZ = Cesium.Matrix3.fromRotationZ(Cesium.Math.toRadians(rotationZ));
+
+                    // Combine rotations: Z * Y * X (apply X first, then Y, then Z)
+                    const temp = new Cesium.Matrix3();
+                    const combinedRotation = new Cesium.Matrix3();
+                    Cesium.Matrix3.multiply(rotY, rotX, temp);
+                    Cesium.Matrix3.multiply(rotZ, temp, combinedRotation);
+
+                    // Create rotation matrix
+                    const localRotation = Cesium.Matrix4.fromRotationTranslation(
+                        combinedRotation,
+                        Cesium.Cartesian3.ZERO
+                    );
+
+                    // Apply rotation in local coordinates
+                    const rotationTransform = new Cesium.Matrix4();
+                    Cesium.Matrix4.multiply(enuToFixed, localRotation, rotationTransform);
+                    Cesium.Matrix4.multiply(rotationTransform, fixedToEnu, rotationTransform);
+
+                    // Apply rotation to the matrix
+                    const tempMatrix = new Cesium.Matrix4();
+                    Cesium.Matrix4.multiply(rotationTransform, finalMatrix, tempMatrix);
+                    finalMatrix = tempMatrix;
+                }
+
+                // Apply translation adjustments
+                if (translationX !== 0 || translationY !== 0 || translationZ !== 0) {
+                    // Create translation vector in ENU coordinates
+                    const translationENU = new Cesium.Cartesian3(translationX, translationY, translationZ);
+
+                    // Transform the translation vector to ECEF
+                    const translationECEF = new Cesium.Cartesian3();
+                    Cesium.Matrix4.multiplyByPointAsVector(enuToFixed, translationENU, translationECEF);
+
+                    // Create translation matrix
+                    const translationMatrix = Cesium.Matrix4.fromTranslation(translationECEF);
+
+                    // Apply translation to the matrix
+                    const tempMatrix = new Cesium.Matrix4();
+                    Cesium.Matrix4.multiply(translationMatrix, finalMatrix, tempMatrix);
+                    finalMatrix = tempMatrix;
+                }
+
+                // Set the final corrected matrix
+                tileset.modelMatrix = finalMatrix;
+
+                console.log(`Applied: Translation(E=${translationX}m, N=${translationY}m, U=${translationZ}m), Rotation(X=${rotationX}°, Y=${rotationY}°, Z=${rotationZ}°)`);
+
+                // Request a render to show the changes
+                if (this.viewerRef) {
+                    this.requestRender();
+                }
+            };
+
+            // Apply transform immediately if ready, otherwise wait
+            if (tileset.ready || tileset._originalCenter) {
+                applyTransform();
+            } else if (tileset.readyPromise) {
+                tileset.readyPromise.then(applyTransform);
+            } else {
+                // Try again after a delay if not ready
+                setTimeout(applyTransform, 100);
+            }
+        } catch (e) {
+            console.warn("Could not apply coordinate correction to tileset:", e);
+        }
+    };
+
+
+    handleKeyPress = (event) => {
+        // Toggle tuning panel with 'T' key
+        if (event.key === 't' || event.key === 'T') {
+            event.preventDefault();
+            this.setState({showTuning: !this.state.showTuning});
+            return;
+        }
+
+        const {showTuning} = this.state;
+
+        // Only handle other keys when tuning mode is active
+        if (!showTuning || !this.modelRef) return;
+
+        let {translationX, translationY, translationZ, rotationX, rotationY, rotationZ} = this.state;
+        const translationStep = event.shiftKey ? 10 : 1; // Hold shift for larger steps (10m vs 1m)
+        const rotationStep = event.shiftKey ? 5 : 1; // Hold shift for larger rotation steps (5° vs 1°)
+        let changed = false;
+
+        switch (event.key) {
+            // TRANSLATION CONTROLS
+            // North-South movement (Y in ENU)
+            case 'ArrowUp':
+                if (!event.ctrlKey && !event.altKey) {
+                    event.preventDefault();
+                    translationY += translationStep;
+                    changed = true;
+                }
+                break;
+            case 'ArrowDown':
+                if (!event.ctrlKey && !event.altKey) {
+                    event.preventDefault();
+                    translationY -= translationStep;
+                    changed = true;
+                }
+                break;
+
+            // East-West movement (X in ENU)
+            case 'ArrowLeft':
+                if (!event.ctrlKey && !event.altKey) {
+                    event.preventDefault();
+                    translationX -= translationStep;
+                    changed = true;
+                }
+                break;
+            case 'ArrowRight':
+                if (!event.ctrlKey && !event.altKey) {
+                    event.preventDefault();
+                    translationX += translationStep;
+                    changed = true;
+                }
+                break;
+
+            // Up-Down movement (Z in ENU)
+            case 'PageUp':
+                if (!event.ctrlKey && !event.altKey) {
+                    event.preventDefault();
+                    translationZ += translationStep;
+                    changed = true;
+                }
+                break;
+            case 'PageDown':
+                if (!event.ctrlKey && !event.altKey) {
+                    event.preventDefault();
+                    translationZ -= translationStep;
+                    changed = true;
+                }
+                break;
+
+            // ROTATION CONTROLS (with Ctrl key)
+            // Pitch rotation (X axis) - tilt forward/backward
+            case 'ArrowUp':
+                if (event.ctrlKey) {
+                    event.preventDefault();
+                    rotationX += rotationStep;
+                    changed = true;
+                }
+                break;
+            case 'ArrowDown':
+                if (event.ctrlKey) {
+                    event.preventDefault();
+                    rotationX -= rotationStep;
+                    changed = true;
+                }
+                break;
+
+            // Yaw/Heading rotation (Z axis) - rotate left/right
+            case 'ArrowLeft':
+                if (event.ctrlKey) {
+                    event.preventDefault();
+                    rotationZ -= rotationStep;
+                    changed = true;
+                }
+                break;
+            case 'ArrowRight':
+                if (event.ctrlKey) {
+                    event.preventDefault();
+                    rotationZ += rotationStep;
+                    changed = true;
+                }
+                break;
+
+            // Roll rotation (Y axis) - tilt sideways
+            case 'PageUp':
+                if (event.ctrlKey) {
+                    event.preventDefault();
+                    rotationY += rotationStep;
+                    changed = true;
+                }
+                break;
+            case 'PageDown':
+                if (event.ctrlKey) {
+                    event.preventDefault();
+                    rotationY -= rotationStep;
+                    changed = true;
+                }
+                break;
+
+            // Reset position only
+            case 'r':
+                if (!event.shiftKey) {
+                    event.preventDefault();
+                    translationX = 0;
+                    translationY = 0;
+                    translationZ = 0;
+                    changed = true;
+                }
+                break;
+
+            // Reset rotation only
+            case 'R':
+                if (event.shiftKey) {
+                    event.preventDefault();
+                    rotationX = 0;
+                    rotationY = 0;
+                    rotationZ = 0;
+                    changed = true;
+                }
+                break;
+
+            // Reset everything
+            case 'Home':
+                event.preventDefault();
+                translationX = 0;
+                translationY = 0;
+                translationZ = 0;
+                rotationX = 0;
+                rotationY = 0;
+                rotationZ = 0;
+                changed = true;
+                break;
+        }
+
+        if (changed) {
+            this.setState({
+                translationX, translationY, translationZ,
+                rotationX, rotationY, rotationZ
+            }, () => {
+                this.applyCoordinateCorrection(this.modelRef);
+            });
+        }
+    };
+
+
+    render() {
+        const {cesiumLoading, showTuning, translationX, translationY, translationZ, rotationX, rotationY, rotationZ} = this.state;
+
+        if (cesiumLoading) {
+            return (
+                <div style={{
+                    position: "relative",
+                    width: "100%",
+                    height: "100%",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    background: "#1a1a1a",
+                    color: "#fff"
+                }}>
+                    Loading Cesium...
+                </div>
+            );
+        }
+
+        return (
+            <div style={{position: "relative", width: "100%", height: "100%"}}>
+                <div ref={this.containerRef} style={{position: "absolute", inset: 0}}/>
+
+                {showTuning && (
+                    <div style={{
+                        position: "absolute",
+                        right: 16,
+                        top: 16,
+                        padding: 12,
+                        width: 200,
+                        background: "rgba(20,20,20,0.9)",
+                        color: "#fff",
+                        borderRadius: 8,
+                        fontSize: 12
+                    }}>
+                        <div style={{marginBottom: 8, fontWeight: 600}}>Tuning</div>
+                        <div>X: {translationX.toFixed(1)}m</div>
+                        <div>Y: {translationY.toFixed(1)}m</div>
+                        <div>Z: {translationZ.toFixed(1)}m</div>
+                        <div>Pitch: {rotationX.toFixed(1)}°</div>
+                        <div>Roll: {rotationY.toFixed(1)}°</div>
+                        <div>Yaw: {rotationZ.toFixed(1)}°</div>
+                    </div>
+                )}
+
+                <button
+                    onClick={() => this.setState({showTuning: !showTuning})}
+                    style={{
+                        position: "absolute",
+                        right: 16,
+                        bottom: 16,
+                        padding: "8px 12px",
+                        background: "rgba(20,20,20,0.8)",
+                        color: "#fff",
+                        border: "none",
+                        borderRadius: 4,
+                        cursor: "pointer",
+                        fontSize: 12
+                    }}
+                >
+                    Toggle Tuning (T)
+                </button>
+            </div>
+        );
+    }
 }
