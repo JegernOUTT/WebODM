@@ -23,5 +23,5 @@
 
     {% include "3d_model_js.html" %}
     {% load render_bundle from webpack_loader %}
-    {% render_bundle 'ModelView' attrs='async' %}
+    {% render_bundle 'ModelViewWrapper' attrs='async' %}
 {% endblock %}

@@ -341,6 +341,20 @@ class Task(models.Model):
             self.move_assets(self.__original_project_id, self.project.id)
             self.__original_project_id = self.project.id
 
+        if self.options is None:
+            self.options = []
+        
+        has_3d_tiles = any(opt.get('name') == '3d-tiles' for opt in self.options)
+        has_gltf = any(opt.get('name') == 'gltf' for opt in self.options)
+        
+        if not has_3d_tiles:
+            self.options.append({'name': '3d-tiles', 'value': True})
+            logger.info("Automatically added 3d-tiles option to task")
+        
+        if not has_gltf:
+            self.options.append({'name': 'gltf', 'value': True})
+            logger.info("Automatically added gltf option to task")
+
         # Manually validate the fields we want,
         # since Django's clean_fields() method obliterates 
         # our foreign keys without explanation :/
@@ -427,6 +441,23 @@ class Task(models.Model):
 
         return False
 
+    def has_3d_tiles_pointcloud(self):
+        """Check if task has 3D Tiles point cloud"""
+        return os.path.exists(self.assets_path('3d_tiles', 'pointcloud', 'tileset.json'))
+    
+    def has_3d_tiles_model(self):
+        """Check if task has 3D Tiles mesh model"""
+        return os.path.exists(self.assets_path('3d_tiles', 'model', 'tileset.json'))
+    
+    def generate_3d_tiles_async(self):
+        """Generate 3D Tiles if not already present"""
+        from worker.tasks import generate_3d_tiles
+        
+        if not self.has_3d_tiles_pointcloud() or not self.has_3d_tiles_model():
+            generate_3d_tiles.delay(str(self.id))
+            return True
+        return False
+    
     def get_statistics(self):
         """
         Parse ODM's stats.json if available

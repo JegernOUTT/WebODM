@@ -643,6 +643,51 @@ class TaskAssets(TaskNestedView):
 
         return download_file_response(request, asset_path, 'inline')
 
+
+"""
+3D Tiles access endpoint
+Serves 3D Tiles format files for Cesium visualization
+"""
+class Task3DTiles(TaskNestedView):
+    def get(self, request, pk=None, project_pk=None, tile_type="", path=""):
+        """
+        Serves 3D Tiles assets (tileset.json, .pnts, .glb files)
+        """
+        task = self.get_and_check_task(request, pk)
+        
+        if tile_type not in ['pointcloud', 'model']:
+            raise exceptions.NotFound(_("Invalid tile type"))
+        
+        asset_path = task.assets_path('3d_tiles', tile_type, path)
+        
+        try:
+            asset_path = path_traversal_check(asset_path, task.assets_path('3d_tiles'))
+        except SuspiciousFileOperation:
+            raise exceptions.NotFound(_("Asset does not exist"))
+        
+        if not os.path.exists(asset_path) or os.path.isdir(asset_path):
+            raise exceptions.NotFound(_("Asset does not exist"))
+        
+        if path.endswith('.json'):
+            content_type = 'application/json'
+        elif path.endswith('.pnts'):
+            content_type = 'application/octet-stream'
+        elif path.endswith('.glb'):
+            content_type = 'model/gltf-binary'
+        elif path.endswith('.b3dm'):
+            content_type = 'application/octet-stream'
+        else:
+            content_type = mimetypes.guess_type(path)[0] or 'application/octet-stream'
+        
+        response = download_file_response(request, asset_path, 'inline')
+        response['Content-Type'] = content_type
+        
+        response['Access-Control-Allow-Origin'] = '*'
+        response['Access-Control-Allow-Methods'] = 'GET, OPTIONS'
+        response['Access-Control-Allow-Headers'] = 'Content-Type'
+        
+        return response
+
 """
 Task backup endpoint
 """
