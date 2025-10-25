@@ -13,6 +13,19 @@ import SurveyManager from './components/SurveyManager';
 import PersistentMeasurements from './components/PersistentMeasurements';
 import VolumeComparison from './components/VolumeComparison';
 
+// Helper: Take column-major 16-number array from tileset.json -> Cesium.Matrix4
+function mat4FromColumnMajor(arr16) {
+    return Cesium.Matrix4.fromArray(arr16);
+}
+
+// Helper: Apply a local adjustment (like rotation) in the tileset's own coordinate frame
+// This prevents rotating around Earth's center which would move the tileset underground
+function wrapLocalToWorld(T, localAdjust) {
+    const Tinv = Cesium.Matrix4.inverse(T, new Cesium.Matrix4());
+    const temp = Cesium.Matrix4.multiply(T, localAdjust, new Cesium.Matrix4());
+    return Cesium.Matrix4.multiply(temp, Tinv, new Cesium.Matrix4());
+}
+
 export default class CesiumModelViewMars3D extends React.Component {
     static propTypes = {
         projectId: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
@@ -212,6 +225,32 @@ export default class CesiumModelViewMars3D extends React.Component {
         this.setState({ mapReady: true });
     }
 
+    computeCorrectionFromLog = (logText) => {
+        // Parse Obj2Tiles lat/lon/alt for logging purposes
+        const latMatch = logText.match(/--lat\s+([-\d.eE+]+)/);
+        const lonMatch = logText.match(/--lon\s+([-\d.eE+]+)/);
+        const altMatch = logText.match(/--alt\s+([-\d.eE+]+)/);
+        
+        if (!latMatch || !lonMatch) {
+            console.warn('Could not find lat/lon in log');
+            return null;
+        }
+        
+        const originLat = parseFloat(latMatch[1]);
+        const originLon = parseFloat(lonMatch[1]);
+        const originAlt = altMatch ? parseFloat(altMatch[1]) : 0;
+        console.log(`Parsed task origin from log: ${originLon}, ${originLat}, ${originAlt}`);
+        
+        // Return just the local rotation adjustment
+        // This rotates -90° around X axis to fix the "lying on its side" issue
+        // We'll apply this in the tileset's local coordinate frame, not world space
+        const rotXminus90 = Cesium.Matrix4.fromRotationTranslation(
+            Cesium.Matrix3.fromRotationX(Cesium.Math.toRadians(-90))
+        );
+        
+        return rotXminus90;
+    }
+
     setupEventHandlers = () => {
         this.measurementManager.on('measureComplete', (result) => {
             const measurement = {
@@ -258,6 +297,21 @@ export default class CesiumModelViewMars3D extends React.Component {
 
         try {
             const url = `/api/projects/${projectId}/tasks/${taskId}/3d_tiles/model/tileset.json`;
+            
+            // Fetch and parse the processing log to compute correction matrix
+            let correctionMatrix = null;
+            try {
+                const logUrl = `/api/projects/${projectId}/tasks/${taskId}/assets/log.json`;
+                const logResponse = await fetch(logUrl);
+                if (logResponse.ok) {
+                    const logText = await logResponse.text();
+                    correctionMatrix = this.computeCorrectionFromLog(logText);
+                    console.log('3D Tiles correction matrix computed from log');
+                }
+            } catch (e) {
+                console.warn('Could not compute correction from log:', e);
+            }
+            
             this.tilesetLayer = new mars3d.layer.TilesetLayer({
                 name: `Task ${taskId} Model`,
                 url: url,
@@ -273,10 +327,39 @@ export default class CesiumModelViewMars3D extends React.Component {
                 flyTo: true,
                 position: { alt: 0 },
                 scale: 1.0,
-                clampToGround: true
+                clampToGround: false  // Important: don't fight the matrix correction
             });
             
-            this.tilesetLayer.on('load', () => {
+            this.tilesetLayer.on('load', async () => {
+                try {
+                    // Grab the Cesium tileset object and apply the matrix
+                    const cesiumTileset = this.tilesetLayer?.tileset || 
+                                         this.tilesetLayer?._tileset || 
+                                         this.tilesetLayer?._primitive;
+                    
+                    if (cesiumTileset && correctionMatrix) {
+                        // Get the tileset's root transform to apply correction in local space
+                        const root = cesiumTileset.root;
+                        if (root && root.transform) {
+                            const Troot = Cesium.Matrix4.clone(root.transform, new Cesium.Matrix4());
+                            
+                            // Apply the local rotation in the tileset's coordinate frame
+                            // This prevents rotating around Earth's center
+                            const worldCorrection = wrapLocalToWorld(Troot, correctionMatrix);
+                            
+                            cesiumTileset.modelMatrix = worldCorrection;
+                            console.log('Applied local-space correction matrix to tileset');
+                        } else {
+                            // Fallback if no root transform available
+                            console.warn('No tileset.root.transform available, applying raw correction');
+                            cesiumTileset.modelMatrix = correctionMatrix;
+                        }
+                    }
+                } catch (e) {
+                    console.warn('Failed to attach correction matrix to tileset:', e);
+                }
+                
+                // Now fly to the corrected tileset
                 this.map.flyTo(this.tilesetLayer, {
                     duration: 2,
                     offset: {
@@ -298,11 +381,8 @@ export default class CesiumModelViewMars3D extends React.Component {
             
             if (this.map.viewer.scene.requestRenderMode) {
                 const renderLoop = setInterval(() => {
-                    if (this.tilesetLayer && this.tilesetLayer.tileset && this.tilesetLayer.tileset.tilesLoaded) {
+                    if (this.tilesetLayer && this.tilesetLayer.tileset) {
                         this.map.viewer.scene.requestRender();
-                        if (this.tilesetLayer.tileset.tilesLoaded === this.tilesetLayer.tileset.totalMemoryUsageInBytes) {
-                            clearInterval(renderLoop);
-                        }
                     }
                 }, 100);
                 
@@ -390,6 +470,20 @@ export default class CesiumModelViewMars3D extends React.Component {
             // Load 3D tiles if available
             const tilesUrl = `/api/projects/${projectId}/tasks/${taskId}/3d_tiles/model/tileset.json`;
             
+            // Fetch and parse the processing log to compute correction matrix
+            let correctionMatrix = null;
+            try {
+                const logUrl = `/api/projects/${projectId}/tasks/${taskId}/assets/log.json`;
+                const logResponse = await fetch(logUrl);
+                if (logResponse.ok) {
+                    const logText = await logResponse.text();
+                    correctionMatrix = this.computeCorrectionFromLog(logText);
+                    console.log('Survey tileset correction matrix computed from log');
+                }
+            } catch (e) {
+                console.warn('Could not compute correction from log for survey:', e);
+            }
+            
             // Add survey layer to map
             const surveyLayer = new mars3d.layer.TilesetLayer({
                 id: `survey_${survey.id}`,
@@ -400,7 +494,37 @@ export default class CesiumModelViewMars3D extends React.Component {
                 preferLeaves: true,
                 dynamicScreenSpaceError: true,
                 preloadWhenHidden: true,
-                show: true
+                show: true,
+                clampToGround: false  // Important: don't fight the matrix correction
+            });
+            
+            surveyLayer.on('load', async () => {
+                try {
+                    // Grab the Cesium tileset object and apply the matrix
+                    const cesiumTileset = surveyLayer?.tileset || 
+                                         surveyLayer?._tileset || 
+                                         surveyLayer?._primitive;
+                    
+                    if (cesiumTileset && correctionMatrix) {
+                        // Get the tileset's root transform to apply correction in local space
+                        const root = cesiumTileset.root;
+                        if (root && root.transform) {
+                            const Troot = Cesium.Matrix4.clone(root.transform, new Cesium.Matrix4());
+                            
+                            // Apply the local rotation in the tileset's coordinate frame
+                            const worldCorrection = wrapLocalToWorld(Troot, correctionMatrix);
+                            
+                            cesiumTileset.modelMatrix = worldCorrection;
+                            console.log('Applied local-space correction matrix to survey tileset');
+                        } else {
+                            // Fallback if no root transform available
+                            console.warn('No tileset.root.transform available for survey, applying raw correction');
+                            cesiumTileset.modelMatrix = correctionMatrix;
+                        }
+                    }
+                } catch (e) {
+                    console.warn('Failed to attach correction matrix to survey tileset:', e);
+                }
             });
             
             this.map.addLayer(surveyLayer);

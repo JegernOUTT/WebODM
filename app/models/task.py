@@ -192,6 +192,7 @@ class Task(models.Model):
             'georeferenced_model.laz': os.path.join('odm_georeferencing', 'odm_georeferenced_model.laz'),
             'georeferenced_model.ply': os.path.join('odm_georeferencing', 'odm_georeferenced_model.ply'),
             'georeferenced_model.csv': os.path.join('odm_georeferencing', 'odm_georeferenced_model.csv'),
+            'georeferencing_transform.txt': os.path.join('odm_georeferencing', 'odm_georeferencing_transform.txt'),
             'textured_model.zip': {
                 'deferred_path': 'textured_model.zip',
                 'deferred_compress_dir': 'odm_texturing',
