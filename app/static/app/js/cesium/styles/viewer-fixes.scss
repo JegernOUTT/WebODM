@@ -121,17 +121,13 @@ html, body {
 }
 
 // UI Panel Z-Index Fixes
-.tuning-panel,
-.measurement-tools-panel,
-.tuning-toggle-btn {
+.measurement-tools-panel {
     z-index: 1000 !important;
     position: fixed !important;
 }
 
 // Prevent text selection on UI elements
-.tuning-panel,
 .measurement-tools-panel,
-.tuning-toggle-btn,
 button {
     -webkit-user-select: none;
     -moz-user-select: none;
@@ -141,49 +137,26 @@ button {
 
 // Responsive fixes
 @media (max-width: 767px) {
-    // Mobile - panels positioned relative to full screen viewer
-    .tuning-panel {
-        left: 8px !important;
-        top: 59px !important; // Account for navbar
-        width: 200px !important;
-    }
-    
     .measurement-tools-panel {
         right: 8px !important;
         top: 59px !important; // Account for navbar
         width: 280px !important;
     }
     
-    .tuning-toggle-btn {
-        right: 8px !important;
-        bottom: 8px !important;
-    }
-    
     .measurements-toggle-btn {
         right: 8px !important;
-        bottom: 56px !important; // Stack vertically on mobile
+        bottom: 8px !important;
     }
 }
 
 @media (min-width: 768px) {
-    // Desktop - panels positioned relative to viewer area (accounting for sidebar)
-    .tuning-panel {
-        left: 266px !important; // 250px sidebar + 16px margin
-        top: 67px !important; // 51px navbar + 16px margin
-    }
-    
     .measurement-tools-panel {
         right: 16px !important;
         top: 67px !important; // 51px navbar + 16px margin
     }
     
-    .tuning-toggle-btn {
-        right: 16px !important;
-        bottom: 16px !important;
-    }
-    
     .measurements-toggle-btn {
-        right: 140px !important; // Offset from tuning button
+        right: 16px !important;
         bottom: 16px !important;
     }
 }

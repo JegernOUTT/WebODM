@@ -8,8 +8,6 @@ import './css/CesiumModelView.scss';
 import './cesium/styles/viewer-fixes.scss';
 import MeasurementTools from './cesium/MeasurementTools';
 import MeasurementManager from './cesium/MeasurementManager';
-import TuningManager from './cesium/TuningManager';
-import TuningPanel from './cesium/TuningPanel';
 import { configureMars3D } from './cesium/mars3d-integration';
 import SurveyManager from './components/SurveyManager';
 import PersistentMeasurements from './components/PersistentMeasurements';
@@ -40,12 +38,10 @@ export default class CesiumModelViewMars3D extends React.Component {
         this.containerRef = React.createRef();
         this.map = null;
         this.measurementManager = null;
-        this.tuningManager = null;
         this.tilesetLayer = null;
 
         this.state = {
             mapReady: false,
-            showTuning: false,
             showMeasurements: false,
             showSurveyPanel: false,
             showPersistentMeasurements: false,
@@ -57,23 +53,7 @@ export default class CesiumModelViewMars3D extends React.Component {
             currentDesign: null,
             compareSurvey1: null,
             compareSurvey2: null,
-            currentPolygon: null,
-            tuningState: {
-                translationX: 0,
-                translationY: 0,
-                translationZ: 0,
-                rotationX: 0,
-                rotationY: 0,
-                rotationZ: 0
-            },
-            appliedTuningState: {
-                translationX: 0,
-                translationY: 0,
-                translationZ: 0,
-                rotationX: 0,
-                rotationY: 0,
-                rotationZ: 0
-            }
+            currentPolygon: null
         };
     }
 
@@ -97,9 +77,6 @@ export default class CesiumModelViewMars3D extends React.Component {
     componentWillUnmount() {
         document.removeEventListener('keydown', this.handleKeyPress);
         window.removeEventListener('resize', this.handleResize);
-        if (this.tuningManager) {
-            this.tuningManager.destroy();
-        }
         if (this.measurementManager) {
             this.measurementManager.destroy();
         }
@@ -122,6 +99,11 @@ export default class CesiumModelViewMars3D extends React.Component {
         }
         
         window.CESIUM_ION_TOKEN = ION_ACCESS_TOKEN;
+        
+        Cesium.RequestScheduler.maximumRequests = 10;
+        Cesium.RequestScheduler.maximumRequestsPerServer = 6;
+        Cesium.RequestScheduler.throttleRequests = true;
+        
         configureMars3D();
 
         const mapOptions = {
@@ -132,19 +114,19 @@ export default class CesiumModelViewMars3D extends React.Component {
                         alpha: false,
                         depth: true,
                         stencil: false,
-                        antialias: true,
+                        antialias: false,
                         powerPreference: "high-performance",
                         failIfMajorPerformanceCaveat: false,
                         preserveDrawingBuffer: false
                     },
                     allowTextureFilterAnisotropic: true
                 },
-                requestRenderMode: false,
-                maximumRenderTimeChange: Infinity,
-                showSun: true,
-                showMoon: true,
-                showSkyBox: true,
-                showSkyAtmosphere: true,
+                requestRenderMode: true,
+                maximumRenderTimeChange: 0.001,
+                showSun: false,
+                showMoon: false,
+                showSkyBox: false,
+                showSkyAtmosphere: false,
                 fog: false,
                 fxaa: false,
                 globe: {
@@ -196,20 +178,6 @@ export default class CesiumModelViewMars3D extends React.Component {
                     cesiumWidget.style.height = '100%';
                 }
                 
-                setTimeout(() => {
-                    if (this.map && this.map.viewer) {
-                        this.map.viewer.resize();
-                        this.map.viewer.scene.requestRender();
-                    }
-                }, 100);
-                
-                const viewerCanvas = this.map.viewer.canvas;
-                if (viewerCanvas && (viewerCanvas.width === 0 || viewerCanvas.height === 0)) {
-                    const rect = container.getBoundingClientRect();
-                    viewerCanvas.width = rect.width || 800;
-                    viewerCanvas.height = rect.height || 600;
-                }
-                
                 this.map.viewer.scene.camera.setView({
                     destination: Cesium.Cartesian3.fromDegrees(0, 0, 5000000),
                     orientation: {
@@ -220,9 +188,13 @@ export default class CesiumModelViewMars3D extends React.Component {
                 });
                 
                 setTimeout(() => {
-                    this.map.viewer.resize();
-                    this.map.viewer.scene.requestRender();
-                }, 500);
+                    if (this.map && this.map.viewer) {
+                        this.map.viewer.resize();
+                        if (this.map.viewer.scene.requestRenderMode) {
+                            this.map.viewer.scene.requestRender();
+                        }
+                    }
+                }, 100);
             }
         } catch (error) {
             console.error("Error creating Mars3D map:", error);
@@ -230,9 +202,7 @@ export default class CesiumModelViewMars3D extends React.Component {
         
         if (this.map) {
             this.measurementManager = new MeasurementManager(this.map);
-            this.tuningManager = new TuningManager(this.map, this.props.projectId, this.props.taskId);
             this.setupEventHandlers();
-            this.setupTuningHandlers();
         }
         
         if (this.props.autoload.model) {
@@ -280,41 +250,7 @@ export default class CesiumModelViewMars3D extends React.Component {
         });
     }
 
-    setupTuningHandlers = () => {
-        this.tuningManager.on('stateChanged', (tuningState) => {
-            this.setState({ tuningState });
-        });
-        
-        this.tuningManager.on('transformationApplied', (appliedTuningState) => {
-            this.setState({ appliedTuningState });
-        });
-        
-        this.tuningManager.on('transformationHandled', (response) => {
-            console.log('Transformation handled by server:', response);
-        });
-        
-        this.tuningManager.on('transformationError', (error) => {
-            console.error('Transformation error:', error);
-            alert(`Transformation failed: ${error.message}`);
-        });
-        
-        this.tuningManager.on('transformationReset', (response) => {
-            console.log('Transformation reset by server:', response);
-        });
-        
-        this.tuningManager.on('transformationLoaded', (appliedTuningState) => {
-            console.log('Transformation loaded from server:', appliedTuningState);
-            this.setState({ appliedTuningState });
-        });
-        
-        this.tuningManager.on('tilesetReloaded', (data) => {
-            console.log('Tileset reloaded successfully:', data);
-        });
-        
-        this.tuningManager.on('tilesetReloadError', (error) => {
-            console.error('Failed to reload tileset:', error);
-        });
-    }
+
 
     async loadModel() {
         const { projectId, taskId } = this.props;
@@ -325,11 +261,13 @@ export default class CesiumModelViewMars3D extends React.Component {
             this.tilesetLayer = new mars3d.layer.TilesetLayer({
                 name: `Task ${taskId} Model`,
                 url: url,
-                maximumScreenSpaceError: 2,
-                maximumMemoryUsage: 2048,
+                maximumScreenSpaceError: 16,
+                maximumMemoryUsage: 256,
                 dynamicScreenSpaceError: true,
                 cullWithChildrenBounds: false,
-                skipLevelOfDetail: false,
+                skipLevelOfDetail: true,
+                immediatelyLoadDesiredLevelOfDetail: false,
+                loadSiblings: false,
                 preferLeaves: true,
                 show: true,
                 flyTo: true,
@@ -339,13 +277,6 @@ export default class CesiumModelViewMars3D extends React.Component {
             });
             
             this.tilesetLayer.on('load', () => {
-                if (this.tilesetLayer.tileset) {
-                    const tileset = this.tilesetLayer.tileset;
-                    if (this.tuningManager) {
-                        this.tuningManager.setTileset(tileset);
-                        this.loadCurrentTransformation();
-                    }
-                }
                 this.map.flyTo(this.tilesetLayer, {
                     duration: 2,
                     offset: {
@@ -356,7 +287,27 @@ export default class CesiumModelViewMars3D extends React.Component {
                 });
             });
             
+            this.tilesetLayer.on('allTilesLoaded', () => {
+                console.log('All tiles loaded');
+                if (this.map.viewer.scene.requestRenderMode) {
+                    this.map.viewer.scene.requestRender();
+                }
+            });
+            
             this.map.addLayer(this.tilesetLayer);
+            
+            if (this.map.viewer.scene.requestRenderMode) {
+                const renderLoop = setInterval(() => {
+                    if (this.tilesetLayer && this.tilesetLayer.tileset && this.tilesetLayer.tileset.tilesLoaded) {
+                        this.map.viewer.scene.requestRender();
+                        if (this.tilesetLayer.tileset.tilesLoaded === this.tilesetLayer.tileset.totalMemoryUsageInBytes) {
+                            clearInterval(renderLoop);
+                        }
+                    }
+                }, 100);
+                
+                setTimeout(() => clearInterval(renderLoop), 10000);
+            }
 
         } catch (e) {
             console.error("Error loading 3D tiles:", e);
@@ -375,19 +326,12 @@ export default class CesiumModelViewMars3D extends React.Component {
 
 
     handleKeyPress = (event) => {
-        if (event.key === 't' || event.key === 'T') {
-            event.preventDefault();
-            this.setState({ showTuning: !this.state.showTuning });
-            return;
-        }
-
         if (event.key === 'm' || event.key === 'M') {
             event.preventDefault();
             this.setState({ showMeasurements: !this.state.showMeasurements });
             return;
         }
 
-        // Survey management shortcuts
         if (event.key === 's' || event.key === 'S') {
             event.preventDefault();
             this.setState({ showSurveyPanel: !this.state.showSurveyPanel });
@@ -404,10 +348,6 @@ export default class CesiumModelViewMars3D extends React.Component {
             event.preventDefault();
             this.setState({ showVolumeComparison: !this.state.showVolumeComparison });
             return;
-        }
-
-        if (this.tuningManager) {
-            this.tuningManager.setKeyboardEnabled(this.state.showTuning);
         }
     }
 
@@ -620,86 +560,17 @@ export default class CesiumModelViewMars3D extends React.Component {
 
 
 
-    // Tuning handlers
-    handleTuningToggle = () => {
-        const newShowTuning = !this.state.showTuning;
-        this.setState({ showTuning: newShowTuning });
-        
-        if (this.tuningManager) {
-            this.tuningManager.setTuningActive(newShowTuning);
-        }
-    }
 
-    handleTuningApply = async () => {
-        if (this.tuningManager) {
-            try {
-                await this.tuningManager.applyTransformation();
-            } catch (error) {
-                console.error('Failed to apply transformation:', error);
-            }
-        }
-    }
-
-    handleTuningReset = () => {
-        if (this.tuningManager) {
-            this.tuningManager.resetAll();
-        }
-    }
-
-    handleTuningResetTranslation = () => {
-        if (this.tuningManager) {
-            this.tuningManager.resetTranslation();
-        }
-    }
-
-    handleTuningResetRotation = () => {
-        if (this.tuningManager) {
-            this.tuningManager.resetRotation();
-        }
-    }
-
-    handleTuningResetAllPermanent = async () => {
-        if (this.tuningManager) {
-            try {
-                await this.tuningManager.resetAllPermanent();
-                this.setState({
-                    appliedTuningState: {
-                        translationX: 0,
-                        translationY: 0,
-                        translationZ: 0,
-                        rotationX: 0,
-                        rotationY: 0,
-                        rotationZ: 0
-                    }
-                });
-            } catch (error) {
-                console.error('Failed to reset transformations:', error);
-            }
-        }
-    }
-    
-    loadCurrentTransformation = async () => {
-        if (this.tuningManager) {
-            try {
-                await this.tuningManager.loadCurrentTransformation();
-            } catch (error) {
-                console.warn('Could not load current transformation:', error);
-            }
-        }
-    }
 
 
 
     render() {
         const {
             mapReady,
-            showTuning,
             showMeasurements,
             showSurveyPanel,
             showPersistentMeasurements,
             showVolumeComparison,
-            tuningState,
-            appliedTuningState,
             activeTool,
             measurements,
             measuring,
@@ -861,28 +732,7 @@ export default class CesiumModelViewMars3D extends React.Component {
                     </div>
                 )}
 
-                {/* Tuning Panel */}
-                <TuningPanel
-                    visible={showTuning}
-                    translationX={tuningState.translationX}
-                    translationY={tuningState.translationY}
-                    translationZ={tuningState.translationZ}
-                    rotationX={tuningState.rotationX}
-                    rotationY={tuningState.rotationY}
-                    rotationZ={tuningState.rotationZ}
-                    appliedTranslationX={appliedTuningState.translationX}
-                    appliedTranslationY={appliedTuningState.translationY}
-                    appliedTranslationZ={appliedTuningState.translationZ}
-                    appliedRotationX={appliedTuningState.rotationX}
-                    appliedRotationY={appliedTuningState.rotationY}
-                    appliedRotationZ={appliedTuningState.rotationZ}
-                    onToggle={this.handleTuningToggle}
-                    onApply={this.handleTuningApply}
-                    onReset={this.handleTuningReset}
-                    onResetTranslation={this.handleTuningResetTranslation}
-                    onResetRotation={this.handleTuningResetRotation}
-                    onResetAllPermanent={this.handleTuningResetAllPermanent}
-                />
+
 
                 <button
                     onClick={() => this.setState({ showMeasurements: !showMeasurements })}
