@@ -241,14 +241,18 @@ export default class CesiumModelViewMars3D extends React.Component {
         const originAlt = altMatch ? parseFloat(altMatch[1]) : 0;
         console.log(`Parsed task origin from log: ${originLon}, ${originLat}, ${originAlt}`);
         
-        // Return just the local rotation adjustment
-        // This rotates -90° around X axis to fix the "lying on its side" issue
-        // We'll apply this in the tileset's local coordinate frame, not world space
-        const rotXminus90 = Cesium.Matrix4.fromRotationTranslation(
-            Cesium.Matrix3.fromRotationX(Cesium.Math.toRadians(-90))
-        );
+        // Create rotation to fix the "lying on its side" issue
+        const rotXminus90 = Cesium.Matrix3.fromRotationX(Cesium.Math.toRadians(-90));
         
-        return rotXminus90;
+        // Add a vertical offset to bring the model down to ground level
+        // This compensates for WebODM's altitude reference issues
+        // Adjust this value based on how high the model is floating
+        const verticalOffset = new Cesium.Cartesian3(0, 0, -150);
+        
+        // Combine rotation and translation into a single transform
+        const localAdjust = Cesium.Matrix4.fromRotationTranslation(rotXminus90, verticalOffset);
+        
+        return localAdjust;
     }
 
     setupEventHandlers = () => {
