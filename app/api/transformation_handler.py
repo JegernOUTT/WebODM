@@ -25,6 +25,33 @@ class TransformationHandler:
     def __init__(self, task):
         self.task = task
         self.logger = logger
+
+    def set_absolute_transformation(self, matrix_list, tile_type='model'):
+        """
+        Set the absolute 4x4 transformation matrix (column-major) directly on the tileset root.
+        :param matrix_list: 16-element list in column-major order
+        :param tile_type: 'model' or 'pointcloud'
+        :return: dict with transformation info
+        """
+        # Basic validation
+        if not isinstance(matrix_list, (list, tuple)) or len(matrix_list) != 16:
+            raise ValueError("absolute_matrix must be a 16-element list (column-major)")
+        try:
+            tileset_data = self.load_tileset(tile_type)
+            if 'root' not in tileset_data:
+                tileset_data['root'] = {}
+            tileset_data['root']['transform'] = list(matrix_list)
+            self.save_tileset(tileset_data, tile_type)
+            self.logger.info(f"Set absolute transformation for task {self.task.id} ({tile_type})")
+            return {
+                'success': True,
+                'task_id': str(self.task.id),
+                'tile_type': tile_type,
+                'matrix': list(matrix_list)
+            }
+        except Exception as e:
+            self.logger.error(f"Failed to set absolute transformation for task {self.task.id}: {e}")
+            raise e
     
     def get_tileset_path(self, tile_type='model'):
         """
@@ -149,69 +176,7 @@ class TransformationHandler:
         matrix = np.array(matrix_list).reshape(4, 4).T
         return matrix
     
-    def apply_transformation(self, translation_x=0, translation_y=0, translation_z=0,
-                           rotation_x=0, rotation_y=0, rotation_z=0, tile_type='model'):
-        """
-        Apply transformation to the 3D tiles asset
-        :param translation_x: Translation in X (East) in meters
-        :param translation_y: Translation in Y (North) in meters
-        :param translation_z: Translation in Z (Up) in meters
-        :param rotation_x: Rotation around X axis (Pitch) in degrees
-        :param rotation_y: Rotation around Y axis (Roll) in degrees
-        :param rotation_z: Rotation around Z axis (Yaw) in degrees
-        :param tile_type: 'model' or 'pointcloud'
-        :return: dict with transformation info
-        """
-        try:
-            # Load current tileset
-            tileset_data = self.load_tileset(tile_type)
-            
-            # Create transformation matrix
-            transform_matrix = self.create_transformation_matrix(
-                translation_x, translation_y, translation_z,
-                rotation_x, rotation_y, rotation_z
-            )
-            
-            # Get current root transform if it exists
-            root = tileset_data.get('root', {})
-            current_transform = root.get('transform')
-            
-            if current_transform:
-                # Apply transformation to existing transform
-                current_matrix = self.list_to_matrix(current_transform)
-                new_matrix = transform_matrix @ current_matrix
-            else:
-                # Use new transformation as the root transform
-                new_matrix = transform_matrix
-            
-            # Update tileset
-            if 'root' not in tileset_data:
-                tileset_data['root'] = {}
-            
-            tileset_data['root']['transform'] = self.matrix_to_list(new_matrix)
-            
-            # Save tileset
-            self.save_tileset(tileset_data, tile_type)
-            
-            # Log the transformation
-            self.logger.info(f"Applied transformation to task {self.task.id} ({tile_type}): "
-                           f"T({translation_x}, {translation_y}, {translation_z}) "
-                           f"R({rotation_x}, {rotation_y}, {rotation_z})")
-            
-            return {
-                'success': True,
-                'task_id': str(self.task.id),
-                'tile_type': tile_type,
-                'transformation': {
-                    'translation': {'x': translation_x, 'y': translation_y, 'z': translation_z},
-                    'rotation': {'x': rotation_x, 'y': rotation_y, 'z': rotation_z}
-                },
-                'matrix': self.matrix_to_list(new_matrix)
-            }
-            
-        except Exception as e:
-            self.logger.error(f"Failed to apply transformation to task {self.task.id}: {e}")
-            raise e
+    # Legacy delta-based apply_transformation removed; absolute-only API is used now.
     
     def reset_transformation(self, tile_type='model'):
         """
@@ -296,36 +261,23 @@ class TaskTransformationView(APIView):
     
     def post(self, request, project_pk=None, task_pk=None):
         """
-        Apply transformation to 3D tiles
+        Set absolute transformation matrix for 3D tiles
         
         Expected payload:
         {
-            "translation_x": 0,
-            "translation_y": 0, 
-            "translation_z": 0,
-            "rotation_x": 0,
-            "rotation_y": 0,
-            "rotation_z": 0,
+            "absolute_matrix": [16 numbers column-major],
             "tile_type": "model"  // or "pointcloud"
         }
         """
         task = self.get_task(request, project_pk, task_pk)
-        
-        # Get transformation parameters
-        translation_x = float(request.data.get('translation_x', 0))
-        translation_y = float(request.data.get('translation_y', 0))
-        translation_z = float(request.data.get('translation_z', 0))
-        rotation_x = float(request.data.get('rotation_x', 0))
-        rotation_y = float(request.data.get('rotation_y', 0))
-        rotation_z = float(request.data.get('rotation_z', 0))
         tile_type = request.data.get('tile_type', 'model')
         
         try:
             handler = TransformationHandler(task)
-            result = handler.apply_transformation(
-                translation_x, translation_y, translation_z,
-                rotation_x, rotation_y, rotation_z, tile_type
-            )
+            abs_matrix = request.data.get('absolute_matrix', None)
+            if abs_matrix is None:
+                return Response({'error': 'absolute_matrix is required'}, status=status.HTTP_400_BAD_REQUEST)
+            result = handler.set_absolute_transformation(abs_matrix, tile_type)
             return Response(result, status=status.HTTP_200_OK)
             
         except FileNotFoundError as e:

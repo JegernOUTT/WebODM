@@ -2,31 +2,19 @@
 import { Cesium } from './cesium-init';
 import * as mars3d from 'mars3d';
 
-// Configure Mars3D with necessary tokens and settings
 export function configureMars3D() {
-    // Set Cesium Ion token if available
     const cesiumIonToken = window.CESIUM_ION_TOKEN || '';
     if (cesiumIonToken) {
-        // Set the token for Cesium
         Cesium.Ion.defaultAccessToken = cesiumIonToken;
-        
-        // Note: mars3d.Token properties appear to be read-only in newer versions
-        // The token is passed via the map configuration options instead
     }
     
-    // CESIUM_BASE_URL is already set in cesium-init.js before any imports
     console.log('Mars3D configuration: Using CESIUM_BASE_URL', window.CESIUM_BASE_URL);
     
-    // Ensure Cesium uses the CDN for module loading
     if (Cesium.buildModuleUrl && typeof Cesium.buildModuleUrl.setBaseUrl === 'function') {
         Cesium.buildModuleUrl.setBaseUrl(window.CESIUM_BASE_URL);
     }
-    
-    // Mars3D initializes itself when creating a Map instance
-    // No explicit initialization needed
 }
 
-// Helper function to create terrain provider
 export function createTerrainProvider(options = {}) {
     const defaultOptions = {
         type: 'cesium',

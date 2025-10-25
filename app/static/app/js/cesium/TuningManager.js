@@ -115,33 +115,68 @@ export default class TuningManager {
     
     // Apply current transformations permanently and reset preview
     async applyTransformation() {
-        // Create transformation record for the handler
-        const transformationDelta = {
-            translation_x: this.state.translationX,
-            translation_y: this.state.translationY,
-            translation_z: this.state.translationZ,
-            rotation_x: this.state.rotationX,
-            rotation_y: this.state.rotationY,
-            rotation_z: this.state.rotationZ,
-            tile_type: 'model'
-        };
-        
         try {
-            // Call the Django API to apply transformation to the asset
-            const response = await this.callTransformationAPI(transformationDelta);
-            
+            let baseMatrix = this.serverTransformMatrix
+                ? Cesium.Matrix4.fromColumnMajorArray(this.serverTransformMatrix)
+                : Cesium.Matrix4.IDENTITY.clone();
+
+            const totalTranslationX = this.appliedState.translationX + this.state.translationX;
+            const totalTranslationY = this.appliedState.translationY + this.state.translationY;
+            const totalTranslationZ = this.appliedState.translationZ + this.state.translationZ;
+            const totalRotationX = this.appliedState.rotationX + this.state.rotationX;
+            const totalRotationY = this.appliedState.rotationY + this.state.rotationY;
+            const totalRotationZ = this.appliedState.rotationZ + this.state.rotationZ;
+
+            let absoluteMatrix = baseMatrix.clone();
+
+            const center = this.tileset?.boundingSphere?.center;
+            if (center) {
+                if (totalRotationX !== 0 || totalRotationY !== 0 || totalRotationZ !== 0) {
+                    const enuToFixed = Cesium.Transforms.eastNorthUpToFixedFrame(center);
+                    const fixedToEnu = Cesium.Matrix4.inverse(enuToFixed, new Cesium.Matrix4());
+                    const rotX = Cesium.Matrix3.fromRotationX(Cesium.Math.toRadians(totalRotationX));
+                    const rotY = Cesium.Matrix3.fromRotationY(Cesium.Math.toRadians(totalRotationY));
+                    const rotZ = Cesium.Matrix3.fromRotationZ(Cesium.Math.toRadians(totalRotationZ));
+                    const temp = new Cesium.Matrix3();
+                    const combinedRotation = new Cesium.Matrix3();
+                    Cesium.Matrix3.multiply(rotY, rotX, temp);
+                    Cesium.Matrix3.multiply(rotZ, temp, combinedRotation);
+                    const localRotation = Cesium.Matrix4.fromRotationTranslation(combinedRotation, Cesium.Cartesian3.ZERO);
+                    const rotationTransform = new Cesium.Matrix4();
+                    Cesium.Matrix4.multiply(enuToFixed, localRotation, rotationTransform);
+                    Cesium.Matrix4.multiply(rotationTransform, fixedToEnu, rotationTransform);
+                    const tmp = new Cesium.Matrix4();
+                    Cesium.Matrix4.multiply(rotationTransform, absoluteMatrix, tmp);
+                    absoluteMatrix = tmp;
+                }
+                if (totalTranslationX !== 0 || totalTranslationY !== 0 || totalTranslationZ !== 0) {
+                    const enuToFixed = Cesium.Transforms.eastNorthUpToFixedFrame(center);
+                    const translationENU = new Cesium.Cartesian3(totalTranslationX, totalTranslationY, totalTranslationZ);
+                    const translationECEF = new Cesium.Cartesian3();
+                    Cesium.Matrix4.multiplyByPointAsVector(enuToFixed, translationENU, translationECEF);
+                    const translationMatrix = Cesium.Matrix4.fromTranslation(translationECEF);
+                    const tmp = new Cesium.Matrix4();
+                    Cesium.Matrix4.multiply(translationMatrix, absoluteMatrix, tmp);
+                    absoluteMatrix = tmp;
+                }
+            }
+
+            const absoluteList = Array.from(Cesium.Matrix4.toArray(absoluteMatrix));
+            const payload = {
+                absolute_matrix: absoluteList,
+                tile_type: 'model'
+            };
+
+            const response = await this.callTransformationAPI(payload);
             if (response.success) {
-                console.log('Transformation applied to asset:', response);
-                
-                // Add current preview transformations to applied state
-                this.appliedState.translationX += this.state.translationX;
-                this.appliedState.translationY += this.state.translationY;
-                this.appliedState.translationZ += this.state.translationZ;
-                this.appliedState.rotationX += this.state.rotationX;
-                this.appliedState.rotationY += this.state.rotationY;
-                this.appliedState.rotationZ += this.state.rotationZ;
-                
-                // Reset preview state
+                this.appliedState = {
+                    translationX: 0,
+                    translationY: 0,
+                    translationZ: 0,
+                    rotationX: 0,
+                    rotationY: 0,
+                    rotationZ: 0
+                };
                 this.state = {
                     translationX: 0,
                     translationY: 0,
@@ -150,20 +185,13 @@ export default class TuningManager {
                     rotationY: 0,
                     rotationZ: 0
                 };
-                
-                // Reload the tileset to ensure browser gets the updated version
+
                 await this.reloadTileset();
-                
-                // Apply the accumulated transformations
-                this.applyCoordinateCorrection();
-                
-                // Emit events
+                await this.loadCurrentTransformation();
+
                 this.emit('stateChanged', this.state);
-                this.emit('transformationApplied', this.appliedState);
+                this.emit('transformationApplied', { matrix: absoluteList });
                 this.emit('transformationHandled', response);
-                
-                console.log('Applied transformations:', this.appliedState);
-                console.log('Transformation delta handled:', transformationDelta);
             } else {
                 throw new Error('Transformation API returned failure');
             }
@@ -285,33 +313,27 @@ export default class TuningManager {
         try {
             console.log('Reloading tileset to refresh transformations...');
             
-            // Store the original URL and add cache-busting parameter
             const originalUrl = this.tileset.url;
             const timestamp = Date.now();
             const separator = originalUrl.includes('?') ? '&' : '?';
             const cacheBustedUrl = `${originalUrl}${separator}_t=${timestamp}`;
             
-            // Remove the old tileset
             this.map.scene.primitives.remove(this.tileset);
-            
-            // Create a new tileset with cache-busted URL
             const newTileset = await Cesium.Cesium3DTileset.fromUrl(cacheBustedUrl);
-            
-            // Copy any properties from the old tileset
-            if (this.tileset._originalModelMatrix) {
-                newTileset._originalModelMatrix = this.tileset._originalModelMatrix.clone();
-            }
-            if (this.tileset._originalCenter) {
-                newTileset._originalCenter = this.tileset._originalCenter.clone();
-            }
-            
-            // Add the new tileset to the scene
+
             this.map.scene.primitives.add(newTileset);
-            
-            // Update our reference
+
             this.tileset = newTileset;
+
+            if (this.serverTransformMatrix) {
+                try {
+                    const serverMatrix = Cesium.Matrix4.fromColumnMajorArray(this.serverTransformMatrix);
+                    this.tileset.modelMatrix = serverMatrix;
+                } catch (e) {
+                    console.warn('Failed to reapply server matrix on reload:', e);
+                }
+            }
             
-            // Update transformation handler
             if (this.transformationHandler) {
                 this.transformationHandler.setTileset(newTileset);
             }
@@ -321,115 +343,54 @@ export default class TuningManager {
             
         } catch (error) {
             console.error('Failed to reload tileset:', error);
-            // If reload fails, keep the original tileset
             this.emit('tilesetReloadError', error);
         }
     }
     
-    // Load current transformation from server and apply it as the baseline
     async loadCurrentTransformation() {
         try {
             const response = await this.getCurrentTransformation('model');
-            
             if (response.success && response.has_transform) {
-                console.log('Found existing transformation on server - applying as baseline');
-                
-                // Store the server transformation matrix as our baseline
                 this.serverTransformMatrix = response.matrix;
-                
-                // Apply the server transformation directly
                 this.applyServerTransformation();
-                
-                // Reset our local state since the server transformation is now the baseline
-                this.appliedState = {
-                    translationX: 0,
-                    translationY: 0,
-                    translationZ: 0,
-                    rotationX: 0,
-                    rotationY: 0,
-                    rotationZ: 0
-                };
-                
-                // Reset preview state
-                this.state = {
-                    translationX: 0,
-                    translationY: 0,
-                    translationZ: 0,
-                    rotationX: 0,
-                    rotationY: 0,
-                    rotationZ: 0
-                };
-                
-                console.log('Server transformation applied as baseline');
-                this.emit('transformationLoaded', this.appliedState);
-                this.emit('stateChanged', this.state);
             } else {
-                console.log('No transformation found on server, using defaults');
                 this.serverTransformMatrix = null;
-                
-                // Reset to defaults
-                this.appliedState = {
-                    translationX: 0,
-                    translationY: 0,
-                    translationZ: 0,
-                    rotationX: 0,
-                    rotationY: 0,
-                    rotationZ: 0
-                };
-                
-                this.state = {
-                    translationX: 0,
-                    translationY: 0,
-                    translationZ: 0,
-                    rotationX: 0,
-                    rotationY: 0,
-                    rotationZ: 0
-                };
-                
-                this.emit('transformationLoaded', this.appliedState);
-                this.emit('stateChanged', this.state);
             }
+            this.appliedState = {
+                translationX: 0,
+                translationY: 0,
+                translationZ: 0,
+                rotationX: 0,
+                rotationY: 0,
+                rotationZ: 0
+            };
+            this.state = {
+                translationX: 0,
+                translationY: 0,
+                translationZ: 0,
+                rotationX: 0,
+                rotationY: 0,
+                rotationZ: 0
+            };
+            this.emit('transformationLoaded', this.appliedState);
+            this.emit('stateChanged', this.state);
         } catch (error) {
             console.error('Failed to load current transformation:', error);
             this.serverTransformMatrix = null;
-            // Continue with default state if loading fails
         }
     }
     
-    // Apply the server transformation matrix as the baseline
     applyServerTransformation() {
         if (!this.tileset || !Cesium || !this.serverTransformMatrix) return;
-        
-        console.log('Applying server transformation as baseline');
-        
-        // Store the original matrix if not already stored
-        if (!this.tileset._originalModelMatrix) {
-            this.tileset._originalModelMatrix = this.tileset.modelMatrix ? 
-                this.tileset.modelMatrix.clone() : Cesium.Matrix4.IDENTITY.clone();
-            if (this.tileset.boundingSphere) {
-                this.tileset._originalCenter = this.tileset.boundingSphere.center.clone();
-            }
-        }
-        
         try {
-            // Convert server matrix from column-major array to Cesium Matrix4
             const serverMatrix = Cesium.Matrix4.fromColumnMajorArray(this.serverTransformMatrix);
-            
-            // Apply server transformation to the original model matrix
-            const finalMatrix = new Cesium.Matrix4();
-            Cesium.Matrix4.multiply(this.tileset._originalModelMatrix, serverMatrix, finalMatrix);
-            
-            // Set the final matrix
-            this.tileset.modelMatrix = finalMatrix;
-            
-            console.log('Server transformation applied successfully');
-            
+            this.tileset.modelMatrix = serverMatrix;
+            console.log('Server transformation applied directly.');
         } catch (e) {
             console.warn("Could not apply server transformation:", e);
         }
     }
     
-    // Revert to only applied transformations (remove preview)
     revertToAppliedState() {
         // Reset preview state
         this.state = {
@@ -528,32 +489,16 @@ export default class TuningManager {
         const totalRotationY = this.appliedState.rotationY + this.state.rotationY;
         const totalRotationZ = this.appliedState.rotationZ + this.state.rotationZ;
 
-        // Store the original matrix if not already stored
-        if (!this.tileset._originalModelMatrix) {
-            this.tileset._originalModelMatrix = this.tileset.modelMatrix ? 
-                this.tileset.modelMatrix.clone() : Cesium.Matrix4.IDENTITY.clone();
-            if (this.tileset.boundingSphere) {
-                this.tileset._originalCenter = this.tileset.boundingSphere.center.clone();
-            }
-        }
-
         try {
-            const center = this.tileset._originalCenter || this.tileset.boundingSphere?.center;
+            const center = this.tileset.boundingSphere?.center;
             if (!center) {
                 console.log("No center position available for tileset");
                 return;
             }
 
-            // Start with the original matrix (which includes server transformation if any)
-            let finalMatrix = this.tileset._originalModelMatrix.clone();
-            
-            // If we have server transformation, apply it first
-            if (this.serverTransformMatrix) {
-                const serverMatrix = Cesium.Matrix4.fromColumnMajorArray(this.serverTransformMatrix);
-                const tempMatrix = new Cesium.Matrix4();
-                Cesium.Matrix4.multiply(finalMatrix, serverMatrix, tempMatrix);
-                finalMatrix = tempMatrix;
-            }
+            let finalMatrix = this.serverTransformMatrix
+                ? Cesium.Matrix4.fromColumnMajorArray(this.serverTransformMatrix)
+                : (this.tileset.modelMatrix?.clone?.() || Cesium.Matrix4.IDENTITY.clone());
 
             // Apply additional tuning transformations if any
             if (totalTranslationX !== 0 || totalTranslationY !== 0 || totalTranslationZ !== 0 ||
